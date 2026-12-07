@@ -1,0 +1,2 @@
+test_records,synthetic_positive_rate,average_precision,roc_auc,brier_score,recall_at_0_5_threshold,threshold,data_type,notice
+5000,0.238,0.48899171408749864,0.7429635633781071,0.15513138775598204,0.18907563025210083,0.5,synthetic,Synthetic-data demonstration metrics only. Not clinical validation or real-world performance.

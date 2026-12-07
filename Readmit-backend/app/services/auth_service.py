@@ -1,0 +1,218 @@
+from fastapi import HTTPException, status
+from pymongo.errors import DuplicateKeyError
+
+from app.core.security import (
+    clear_failed_logins,
+    create_access_token,
+    hash_password,
+    is_login_rate_limited,
+    record_failed_login,
+    revoke_token,
+    verify_password,
+)
+from app.repositories.audit_repository import log_audit_event
+from app.repositories.user_repository import (
+    create_user,
+    get_user_by_email,
+    get_user_by_id,
+    list_users,
+    update_last_login,
+    update_user_role,
+    update_user_status,
+)
+from app.schemas.auth import TokenResponse, UserCreateRequest, UserResponse
+
+GENERIC_LOGIN_ERROR = "Invalid email or password."
+
+
+def _to_user_response(doc: dict) -> UserResponse:
+    return UserResponse(
+        id=doc["id"],
+        name=doc["name"],
+        email_normalized=doc["email_normalized"],
+        role=doc["role"],
+        is_active=doc["is_active"],
+        created_at=doc["created_at"],
+        updated_at=doc["updated_at"],
+        last_login_at=doc.get("last_login_at"),
+    )
+
+
+def authenticate_user(
+    email_normalized: str,
+    password: str,
+    client_ip: str = "unknown",
+) -> TokenResponse:
+    """Authenticate a staff user with rate limiting and generic error messages."""
+    rate_key = f"{client_ip}:{email_normalized}"
+    if is_login_rate_limited(rate_key):
+        log_audit_event(
+            event_type="login_rate_limited",
+            resource_type="users",
+            status="failure",
+            metadata={"reason": "rate_limit_exceeded"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts. Please try again later.",
+        )
+
+    user_doc = get_user_by_email(email_normalized)
+    if user_doc is None or not verify_password(password, user_doc["password_hash"]):
+        record_failed_login(rate_key)
+        log_audit_event(
+            event_type="login_failed",
+            resource_type="users",
+            resource_id=user_doc["id"] if user_doc else None,
+            status="failure",
+            metadata={"reason": "invalid_credentials"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=GENERIC_LOGIN_ERROR,
+        )
+
+    if not user_doc.get("is_active", False):
+        record_failed_login(rate_key)
+        log_audit_event(
+            event_type="login_failed",
+            resource_type="users",
+            resource_id=user_doc["id"],
+            status="failure",
+            metadata={"reason": "inactive_account"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=GENERIC_LOGIN_ERROR,
+        )
+
+    clear_failed_logins(rate_key)
+    update_last_login(user_doc["id"])
+    refreshed = get_user_by_id(user_doc["id"]) or user_doc
+
+    access_token, _, expires_in = create_access_token(
+        user_id=refreshed["id"],
+        role=refreshed["role"],
+    )
+    log_audit_event(
+        event_type="login_success",
+        resource_type="users",
+        resource_id=refreshed["id"],
+        status="success",
+        metadata={"role": refreshed["role"]},
+    )
+    return TokenResponse(
+        access_token=access_token,
+        expires_in=expires_in,
+        user=_to_user_response(refreshed),
+    )
+
+
+def logout_user(
+    jti: str | None,
+    exp: float | None,
+    user_id: str | None,
+) -> None:
+    """Revoke the current access token JTI and record logout audit event."""
+    if jti:
+        revoke_token(jti, exp)
+    log_audit_event(
+        event_type="logout",
+        resource_type="users",
+        resource_id=user_id,
+        status="success",
+        metadata={},
+    )
+
+
+def create_staff_account(
+    payload: UserCreateRequest,
+    actor_id: str | None = None,
+) -> UserResponse:
+    """Create a new staff user account (admin or bootstrap CLI only)."""
+    if get_user_by_email(payload.email) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        )
+
+    password_hash = hash_password(payload.password)
+    try:
+        created = create_user(
+            name=payload.name,
+            email_normalized=payload.email,
+            password_hash=password_hash,
+            role=payload.role,
+            is_active=payload.is_active,
+        )
+    except DuplicateKeyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        ) from exc
+
+    log_audit_event(
+        event_type="staff_account_created",
+        resource_type="users",
+        resource_id=created["id"],
+        status="success",
+        metadata={"actor_id": actor_id, "role": created["role"]},
+    )
+    return _to_user_response(created)
+
+
+def list_staff_accounts(limit: int = 100) -> list[UserResponse]:
+    """List all staff accounts without password hashes."""
+    return [_to_user_response(doc) for doc in list_users(limit=limit)]
+
+
+def change_user_status(
+    user_id: str,
+    is_active: bool,
+    actor_id: str,
+) -> UserResponse:
+    """Activate or deactivate a staff account and record an audit event."""
+    if user_id == actor_id and not is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Administrators cannot deactivate their own account.",
+        )
+
+    updated = update_user_status(user_id, is_active)
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Staff user not found.",
+        )
+
+    log_audit_event(
+        event_type="staff_status_changed",
+        resource_type="users",
+        resource_id=updated["id"],
+        status="success",
+        metadata={"actor_id": actor_id, "is_active": updated["is_active"]},
+    )
+    return _to_user_response(updated)
+
+
+def change_user_role(
+    user_id: str,
+    role: str,
+    actor_id: str,
+) -> UserResponse:
+    """Update a staff user's role and record an audit event."""
+    updated = update_user_role(user_id, role)
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Staff user not found.",
+        )
+
+    log_audit_event(
+        event_type="staff_role_changed",
+        resource_type="users",
+        resource_id=updated["id"],
+        status="success",
+        metadata={"actor_id": actor_id, "role": updated["role"]},
+    )
+    return _to_user_response(updated)
