@@ -4,6 +4,21 @@ from pydantic import BaseModel, Field
 
 
 class PredictionRequest(BaseModel):
+    patient_id: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Optional synthetic patient_id to link this prediction in MongoDB.",
+    )
+    patient_name: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Optional synthetic/demo label only; do not enter real patient names.",
+    )
+    disease_type: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Optional synthetic condition/disease category for workflow tracking.",
+    )
     age: int = Field(ge=0, le=120)
     sex: Literal["female", "male"]
     payer: Literal["Medicaid", "Medicare", "Other", "Private", "Self-pay"]

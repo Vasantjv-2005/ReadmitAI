@@ -1,0 +1,516 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from fastapi import HTTPException, status
+import pandas as pd
+from pymongo.errors import DuplicateKeyError
+
+from app.core.database import database
+from app.repositories.audit_repository import log_audit_event
+from app.repositories.intervention_repository import get_intervention_history
+from app.repositories.patient_note_repository import (
+    create_patient_note,
+    get_patient_note_by_id,
+    list_patient_notes,
+    update_patient_note,
+)
+from app.repositories.patient_repository import (
+    count_patient_records,
+    create_patient_record,
+    get_patient_record,
+    list_patient_records,
+    update_patient_record,
+)
+from app.repositories.prediction_feedback_repository import list_prediction_feedback
+from app.repositories.prediction_repository import list_predictions_for_patient
+from app.schemas.auth import UserResponse
+from app.schemas.patient import (
+    Patient360Response,
+    PatientCreateRequest,
+    PatientNoteCreate,
+    PatientNoteResponse,
+    PatientNoteUpdate,
+    PatientPredictionItem,
+    PatientRecord,
+    PatientRecordListResponse,
+    PatientUpdateRequest,
+    RiskOverview,
+    TimelineEvent,
+)
+from app.services.prediction_service import (
+    MODEL_NAME,
+    MODEL_VERSION,
+    load_model,
+)
+from app.services.prediction_storage_service import save_prediction_result
+
+MODEL_FEATURES = [
+    "age",
+    "prior_admissions_12m",
+    "ed_visits_12m",
+    "chronic_condition_count",
+    "length_of_stay_days",
+    "medication_count",
+    "follow_up_scheduled",
+    "sex",
+    "payer",
+    "discharge_disposition",
+]
+
+
+def _classify_risk(probability: float | None) -> str:
+    if probability is None:
+        return "unscored"
+    if probability >= 0.50:
+        return "high"
+    if probability >= 0.30:
+        return "moderate"
+    return "normal"
+
+
+def create_patient(
+    payload: PatientCreateRequest,
+    actor_id: str,
+) -> PatientRecord:
+    """Create a new synthetic patient record in MongoDB with a required patient_name."""
+    patient_id = (
+        payload.patient_id.strip()
+        if payload.patient_id and payload.patient_id.strip()
+        else f"SYN-PT-{uuid4().hex[:6].upper()}"
+    )
+    if get_patient_record(patient_id, payload.discharge_date) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Patient record '{patient_id}' on {payload.discharge_date} already exists.",
+        )
+
+    doc = {
+        **payload.model_dump(exclude={"patient_id"}),
+        "patient_id": patient_id,
+        "synthetic_record": True,
+    }
+    try:
+        created = create_patient_record(doc)
+    except DuplicateKeyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Patient record already exists.",
+        ) from exc
+
+    log_audit_event(
+        event_type="patient_created",
+        resource_type="patient_records",
+        resource_id=patient_id,
+        status="success",
+        metadata={"actor_id": actor_id, "status": created.get("status", "discharged")},
+    )
+    return PatientRecord(**created)
+
+
+def update_patient(
+    patient_id: str,
+    payload: PatientUpdateRequest,
+    actor_id: str,
+) -> PatientRecord:
+    """Update patient details (including patient_name) and sync linked prediction_results."""
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        existing = get_patient_record(patient_id)
+        if existing is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Patient record not found.",
+            )
+        return PatientRecord(**existing)
+
+    updated = update_patient_record(patient_id, updates)
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient record not found.",
+        )
+
+    # Keep linked prediction_results patient_name consistent if updated
+    if "patient_name" in updates and updates["patient_name"]:
+        database["prediction_results"].update_many(
+            {"patient_id": patient_id},
+            {"$set": {"patient_name": updates["patient_name"]}},
+        )
+
+    log_audit_event(
+        event_type="patient_updated",
+        resource_type="patient_records",
+        resource_id=patient_id,
+        status="success",
+        metadata={"actor_id": actor_id, "updated_fields": sorted(updates.keys())},
+    )
+    return PatientRecord(**updated)
+
+
+def list_patients(
+    search: str | None = None,
+    risk_tier: str | None = None,
+    limit: int = 50,
+    skip: int = 0,
+) -> PatientRecordListResponse:
+    """List patients with search by name/ID and optional risk_tier enrichment."""
+    fetch_limit = None if risk_tier else limit
+    fetch_skip = 0 if risk_tier else skip
+    docs = list_patient_records(limit=fetch_limit, skip=fetch_skip, search=search)
+    total = count_patient_records(search=search)
+
+    if not docs:
+        return PatientRecordListResponse(
+            total=0,
+            limit=limit,
+            skip=skip,
+            synthetic_data=True,
+            items=[],
+        )
+
+    # Batch-fetch latest linked prediction_results for displayed patients
+    patient_ids = list({d["patient_id"] for d in docs})
+    latest_by_patient: dict[str, float] = {}
+    if len(patient_ids) <= 200:
+        for pred in (
+            database["prediction_results"]
+            .find({"patient_id": {"$in": patient_ids}})
+            .sort("created_at", -1)
+        ):
+            pid = pred.get("patient_id")
+            if pid and pid not in latest_by_patient:
+                latest_by_patient[pid] = float(pred["probability"])
+
+    # Score any unpredicted docs in the current page with the model so risk_tier is accurate
+    unscored_docs = [d for d in docs if d["patient_id"] not in latest_by_patient]
+    if unscored_docs:
+        try:
+            df = pd.DataFrame(unscored_docs)[MODEL_FEATURES]
+            probs = load_model().predict_proba(df)[:, 1]
+            for doc, prob in zip(unscored_docs, probs):
+                latest_by_patient[doc["patient_id"]] = float(prob)
+        except Exception:
+            pass
+
+    enriched: list[PatientRecord] = []
+    for doc in docs:
+        prob = latest_by_patient.get(doc["patient_id"])
+        tier = _classify_risk(prob)
+        if risk_tier and tier != risk_tier:
+            continue
+        enriched.append(
+            PatientRecord(
+                **doc,
+                latest_probability=prob,
+                risk_tier=tier,
+            )
+        )
+
+    if risk_tier:
+        total = len(enriched)
+        enriched = enriched[skip : skip + limit]
+
+    return PatientRecordListResponse(
+        total=total,
+        limit=limit,
+        skip=skip,
+        synthetic_data=True,
+        items=enriched,
+    )
+
+
+def score_and_save_patient_prediction(
+    patient_id: str,
+    actor_id: str,
+) -> PatientPredictionItem:
+    """Run the calibrated model for an existing patient_record and link the prediction."""
+    patient = get_patient_record(patient_id)
+    if patient is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient record not found.",
+        )
+
+    df = pd.DataFrame([{k: patient[k] for k in MODEL_FEATURES}])
+    probability = float(load_model().predict_proba(df)[0, 1])
+
+    pred_id = save_prediction_result(
+        probability=probability,
+        patient_name=patient.get("patient_name"),
+        disease_type=patient.get("disease_type"),
+        patient_id=patient_id,
+    )
+    preds = list_predictions_for_patient(patient_id, limit=1)
+    if preds:
+        doc = preds[0]
+        return PatientPredictionItem(
+            id=doc["id"],
+            patient_id=doc.get("patient_id"),
+            patient_name=doc.get("patient_name"),
+            disease_type=doc.get("disease_type"),
+            probability=float(doc["probability"]),
+            risk_tier=str(doc.get("risk_tier") or _classify_risk(probability)),
+            model_name=str(doc.get("model_name") or MODEL_NAME),
+            model_version=str(doc.get("model_version") or MODEL_VERSION),
+            created_at=doc["created_at"],
+        )
+
+    return PatientPredictionItem(
+        id=pred_id,
+        patient_id=patient_id,
+        patient_name=patient.get("patient_name"),
+        disease_type=patient.get("disease_type"),
+        probability=probability,
+        risk_tier=_classify_risk(probability),
+        model_name=MODEL_NAME,
+        model_version=MODEL_VERSION,
+        created_at=datetime.now(timezone.utc),
+    )
+
+
+def _iso_str(value) -> str:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return str(value)
+
+
+def get_patient_timeline(patient_id: str) -> list[TimelineEvent]:
+    """Build a chronological timeline strictly from existing MongoDB records."""
+    patient = get_patient_record(patient_id)
+    if patient is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient record not found.",
+        )
+
+    events: list[TimelineEvent] = []
+    if patient.get("created_at"):
+        events.append(
+            TimelineEvent(
+                event_type="patient_registered",
+                title="Patient record created",
+                description=(
+                    f"Record registered ({patient.get('patient_name') or patient_id})"
+                ),
+                timestamp=_iso_str(patient["created_at"]),
+                source_collection="patient_records",
+            )
+        )
+
+    events.append(
+        TimelineEvent(
+            event_type="discharge",
+            title="Hospital discharge recorded",
+            description=(
+                f"Discharged ({patient['discharge_disposition'].replace('_', ' ')}) · "
+                f"LOS {patient['length_of_stay_days']} days"
+            ),
+            timestamp=f"{patient['discharge_date']}T00:00:00+00:00",
+            source_collection="patient_records",
+        )
+    )
+
+    preds = list_predictions_for_patient(patient_id, limit=50)
+    pred_ids = [p["id"] for p in preds]
+    for p in preds:
+        pct = round(float(p["probability"]) * 100)
+        events.append(
+            TimelineEvent(
+                event_type="prediction",
+                title=f"Readmission risk scored ({pct}%)",
+                description=(
+                    f"Model {p.get('model_name', MODEL_NAME)} "
+                    f"v{p.get('model_version', MODEL_VERSION)}"
+                ),
+                timestamp=_iso_str(p["created_at"]),
+                source_collection="prediction_results",
+            )
+        )
+
+    if pred_ids:
+        _, fb_docs = list_prediction_feedback(limit=100)
+        for fb in fb_docs:
+            if fb.get("prediction_id") in pred_ids:
+                events.append(
+                    TimelineEvent(
+                        event_type="feedback",
+                        title=f"Prediction feedback ({fb['category'].replace('_', ' ')})",
+                        description=f"Status: {fb['review_status']}",
+                        timestamp=_iso_str(fb["created_at"]),
+                        source_collection="prediction_feedback",
+                    )
+                )
+
+    for item in get_intervention_history(patient_id, limit=100):
+        events.append(
+            TimelineEvent(
+                event_type="intervention_created",
+                title=f"Intervention assigned: {item['intervention_type'].replace('_', ' ')}",
+                description=f"Status: {item['status']}",
+                timestamp=_iso_str(item["created_at"]),
+                source_collection="interventions",
+            )
+        )
+        if item.get("completion_date"):
+            events.append(
+                TimelineEvent(
+                    event_type="intervention_completed",
+                    title="Intervention completed",
+                    description=(
+                        f"Outcome: {str(item.get('outcome') or 'recorded').replace('_', ' ')}"
+                    ),
+                    timestamp=f"{item['completion_date']}T00:00:00+00:00",
+                    source_collection="interventions",
+                )
+            )
+
+    for note in list_patient_notes(patient_id, limit=100):
+        events.append(
+            TimelineEvent(
+                event_type="clinician_note",
+                title=f"Clinician note by {note.get('author_name', 'Staff')}",
+                description=note["content"][:120],
+                timestamp=_iso_str(note["created_at"]),
+                source_collection="patient_notes",
+            )
+        )
+
+    events.sort(key=lambda e: e.timestamp, reverse=True)
+    return events
+
+
+def get_patient_360_profile(patient_id: str) -> Patient360Response:
+    """Aggregate complete Patient 360° profile from MongoDB."""
+    patient = get_patient_record(patient_id)
+    if patient is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient record not found.",
+        )
+
+    pred_docs = list_predictions_for_patient(patient_id, limit=50)
+    pred_items = [
+        PatientPredictionItem(
+            id=p["id"],
+            patient_id=p.get("patient_id"),
+            patient_name=p.get("patient_name"),
+            disease_type=p.get("disease_type"),
+            probability=float(p["probability"]),
+            risk_tier=str(p.get("risk_tier") or _classify_risk(float(p["probability"]))),
+            model_name=str(p.get("model_name") or MODEL_NAME),
+            model_version=str(p.get("model_version") or MODEL_VERSION),
+            created_at=p["created_at"],
+        )
+        for p in pred_docs
+    ]
+
+    if pred_items:
+        latest_prob = pred_items[0].probability
+        pred_date = pred_items[0].created_at
+        m_name = pred_items[0].model_name
+        m_ver = pred_items[0].model_version
+    else:
+        # Compute live baseline estimate from patient_records without fabricating DB history
+        df = pd.DataFrame([{k: patient[k] for k in MODEL_FEATURES}])
+        latest_prob = float(load_model().predict_proba(df)[0, 1])
+        pred_date = None
+        m_name = MODEL_NAME
+        m_ver = MODEL_VERSION
+
+    risk_overview = RiskOverview(
+        latest_probability=latest_prob,
+        risk_category=_classify_risk(latest_prob),
+        prediction_date=pred_date,
+        model_name=m_name,
+        model_version=m_ver,
+        predictions=pred_items,
+    )
+
+    interventions = get_intervention_history(patient_id, limit=100)
+    pred_ids = {p.id for p in pred_items}
+    feedback: list[dict] = []
+    if pred_ids:
+        _, all_fb = list_prediction_feedback(limit=200)
+        feedback = [fb for fb in all_fb if fb.get("prediction_id") in pred_ids]
+
+    notes = [PatientNoteResponse(**n) for n in list_patient_notes(patient_id, limit=100)]
+    timeline = get_patient_timeline(patient_id)
+
+    return Patient360Response(
+        patient=PatientRecord(
+            **patient,
+            latest_probability=latest_prob,
+            risk_tier=_classify_risk(latest_prob),
+        ),
+        risk_overview=risk_overview,
+        interventions=interventions,
+        feedback=feedback,
+        notes=notes,
+        timeline=timeline,
+        synthetic_data=True,
+        notice=(
+            "Synthetic-data prototype Patient 360° view. "
+            "Predictions and records are for workflow demonstration only, not clinical care."
+        ),
+    )
+
+
+def add_patient_note(
+    patient_id: str,
+    payload: PatientNoteCreate,
+    author: UserResponse,
+) -> PatientNoteResponse:
+    if get_patient_record(patient_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient record not found.",
+        )
+
+    created = create_patient_note(
+        patient_id=patient_id,
+        content=payload.content,
+        author_id=author.id,
+        author_name=author.name,
+        author_role=author.role,
+    )
+    log_audit_event(
+        event_type="patient_note_created",
+        resource_type="patient_notes",
+        resource_id=created["id"],
+        status="success",
+        metadata={"actor_id": author.id, "patient_id": patient_id},
+    )
+    return PatientNoteResponse(**created)
+
+
+def edit_patient_note(
+    patient_id: str,
+    note_id: str,
+    payload: PatientNoteUpdate,
+    actor: UserResponse,
+) -> PatientNoteResponse:
+    existing = get_patient_note_by_id(note_id)
+    if existing is None or existing["patient_id"] != patient_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient note not found.",
+        )
+    if actor.role != "admin" and existing["author_id"] != actor.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the note author or an administrator can edit this note.",
+        )
+    updated = update_patient_note(note_id, payload.content)
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient note not found.",
+        )
+    log_audit_event(
+        event_type="patient_note_updated",
+        resource_type="patient_notes",
+        resource_id=note_id,
+        status="success",
+        metadata={"actor_id": actor.id, "patient_id": patient_id},
+    )
+    return PatientNoteResponse(**updated)

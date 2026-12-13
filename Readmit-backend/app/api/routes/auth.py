@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.security import decode_access_token, generate_csrf_token
 from app.schemas.auth import (
     LoginRequest,
+    RegisterRequest,
     TokenResponse,
     UserCreateRequest,
     UserResponse,
@@ -23,6 +24,7 @@ from app.services.auth_service import (
     create_staff_account,
     list_staff_accounts,
     logout_user,
+    register_staff_account,
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication & Staff RBAC"])
@@ -41,6 +43,38 @@ def login(
         client_ip=client_ip,
     )
 
+    csrf_token = generate_csrf_token()
+    response.set_cookie(
+        key=settings.auth_cookie_name,
+        value=token_response.access_token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+        max_age=token_response.expires_in,
+        path="/",
+    )
+    response.set_cookie(
+        key=settings.csrf_cookie_name,
+        value=csrf_token,
+        httponly=False,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+        max_age=token_response.expires_in,
+        path="/",
+    )
+    return token_response
+
+
+@router.post(
+    "/register",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def register(
+    payload: RegisterRequest,
+    response: Response,
+) -> TokenResponse:
+    token_response = register_staff_account(payload)
     csrf_token = generate_csrf_token()
     response.set_cookie(
         key=settings.auth_cookie_name,

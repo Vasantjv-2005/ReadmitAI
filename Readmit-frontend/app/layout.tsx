@@ -11,27 +11,15 @@ export const metadata: Metadata = {
   description: 'A synthetic clinical intelligence workspace for follow-up prioritization, risk explainability, and care coordination.',
   generator: 'ReadmitAI',
   icons: {
-    icon: [
-      {
-        url: '/icon-light-32x32.png',
-        media: '(prefers-color-scheme: light)',
-      },
-      {
-        url: '/icon-dark-32x32.png',
-        media: '(prefers-color-scheme: dark)',
-      },
-      {
-        url: '/icon.svg',
-        type: 'image/svg+xml',
-      },
-    ],
-    apple: '/apple-icon.png',
+    icon: '/logo.png',
+    shortcut: '/logo.png',
+    apple: '/logo.png',
   },
 }
 
 export const viewport: Viewport = {
   colorScheme: 'light',
-  themeColor: '#f8fafc',
+  themeColor: '#2563eb',
   width: 'device-width',
   initialScale: 1,
   userScalable: true,

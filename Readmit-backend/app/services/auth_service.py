@@ -20,7 +20,12 @@ from app.repositories.user_repository import (
     update_user_role,
     update_user_status,
 )
-from app.schemas.auth import TokenResponse, UserCreateRequest, UserResponse
+from app.schemas.auth import (
+    RegisterRequest,
+    TokenResponse,
+    UserCreateRequest,
+    UserResponse,
+)
 
 GENERIC_LOGIN_ERROR = "Invalid email or password."
 
@@ -159,6 +164,30 @@ def create_staff_account(
         metadata={"actor_id": actor_id, "role": created["role"]},
     )
     return _to_user_response(created)
+
+
+def register_staff_account(payload: RegisterRequest) -> TokenResponse:
+    """Create a new staff account in MongoDB and issue an access token."""
+    user = create_staff_account(
+        UserCreateRequest(
+            name=payload.name,
+            email=payload.email,
+            password=payload.password,
+            role=payload.role,
+            is_active=True,
+        ),
+        actor_id="self_registration",
+    )
+    update_last_login(user.id)
+    access_token, _, expires_in = create_access_token(
+        user_id=user.id,
+        role=user.role,
+    )
+    return TokenResponse(
+        access_token=access_token,
+        expires_in=expires_in,
+        user=user,
+    )
 
 
 def list_staff_accounts(limit: int = 100) -> list[UserResponse]:

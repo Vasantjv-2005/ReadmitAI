@@ -10,6 +10,9 @@ from app.services.prediction_service import MODEL_NAME, MODEL_VERSION
 def save_prediction_result(
     probability: float,
     data_quality_warnings: list[str] | None = None,
+    patient_name: str | None = None,
+    disease_type: str | None = None,
+    patient_id: str | None = None,
 ) -> str:
     """
     Save a prediction result without storing the submitted input fields.
@@ -25,6 +28,9 @@ def save_prediction_result(
         model_name=resolved_name,
         model_version=resolved_version,
         data_quality_warnings=warnings,
+        patient_name=patient_name,
+        disease_type=disease_type,
+        patient_id=patient_id,
     )
     log_audit_event(
         event_type="prediction_saved",

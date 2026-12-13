@@ -24,6 +24,7 @@ def ensure_all_indexes() -> None:
     )
     from app.repositories.intervention_repository import ensure_intervention_indexes
     from app.repositories.model_version_repository import ensure_model_version_indexes
+    from app.repositories.patient_note_repository import ensure_patient_note_indexes
     from app.repositories.patient_repository import ensure_patient_indexes
     from app.repositories.prediction_feedback_repository import (
         ensure_prediction_feedback_indexes,
@@ -33,6 +34,7 @@ def ensure_all_indexes() -> None:
 
     ensure_prediction_indexes()
     ensure_patient_indexes()
+    ensure_patient_note_indexes()
     ensure_intervention_indexes()
     ensure_audit_indexes()
     ensure_user_indexes()

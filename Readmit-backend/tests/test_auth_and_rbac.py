@@ -423,6 +423,39 @@ def test_users_index_and_full_auth_rbac_e2e():
         assert admin_pw not in serialized_events
         assert staff_pw not in serialized_events
         assert admin_token not in serialized_events
+
+        # 9. Self-registration (/api/auth/register) stores user in MongoDB and authenticates
+        reg_email = f"auth_test_reg_{suffix}@synthetic.local"
+        reg_jar = http.cookiejar.CookieJar()
+        reg_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(reg_jar))
+        reg_code, reg_data = _request(
+            f"{base_url}/api/auth/register",
+            method="POST",
+            body={
+                "name": "Self Registered",
+                "email": reg_email,
+                "password": staff_pw,
+                "role": "clinician",
+            },
+            opener=reg_opener,
+        )
+        assert reg_code == 201
+        created_user_ids.append(reg_data["user"]["id"])
+        assert reg_data["user"]["email_normalized"] == reg_email
+        assert _request(f"{base_url}/api/auth/me", opener=reg_opener)[0] == 200
+        assert (
+            _request(
+                f"{base_url}/api/auth/register",
+                method="POST",
+                body={
+                    "name": "Duplicate",
+                    "email": reg_email,
+                    "password": staff_pw,
+                    "role": "clinician",
+                },
+            )[0]
+            == 409
+        )
     finally:
         proc.terminate()
         proc.wait(timeout=5)

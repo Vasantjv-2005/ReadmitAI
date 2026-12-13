@@ -13,6 +13,7 @@ from app.api.routes.health import router as health_router
 from app.api.routes.interventions import router as interventions_router
 from app.api.routes.model_versions import router as model_versions_router
 from app.api.routes.monitoring import router as monitoring_router
+from app.api.routes.patients import router as patients_router
 from app.api.routes.prediction_feedback import router as prediction_feedback_router
 from app.api.routes.predictions import router as predictions_router
 from app.api.routes.prioritization import router as prioritization_router
@@ -74,3 +75,4 @@ app.include_router(monitoring_router, prefix=settings.api_prefix)
 app.include_router(model_versions_router, prefix=settings.api_prefix)
 app.include_router(prediction_feedback_router, prefix=settings.api_prefix)
 app.include_router(data_import_jobs_router, prefix=settings.api_prefix)
+app.include_router(patients_router, prefix=settings.api_prefix)

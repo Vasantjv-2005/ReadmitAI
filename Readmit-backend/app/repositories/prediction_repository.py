@@ -17,6 +17,11 @@ def ensure_prediction_indexes() -> None:
         [("model_name", ASCENDING), ("created_at", DESCENDING)],
         name="idx_model_name_created_at",
     )
+    collection.create_index(
+        [("patient_id", ASCENDING), ("created_at", DESCENDING)],
+        sparse=True,
+        name="idx_prediction_patient_created",
+    )
 
 
 def insert_prediction_result(
@@ -25,18 +30,45 @@ def insert_prediction_result(
     model_version: str = "1.0.0",
     model_data_origin: str = "synthetic",
     data_quality_warnings: list[str] | None = None,
+    patient_name: str | None = None,
+    disease_type: str | None = None,
+    patient_id: str | None = None,
 ) -> str:
     """Insert a non-clinical prediction result document and return its string ID."""
+    prob = float(probability)
     document = {
-        "probability": float(probability),
+        "probability": prob,
+        "risk_tier": "normal" if prob < 0.30 else "priority",
         "model_name": model_name,
         "model_version": model_version,
         "model_data_origin": model_data_origin,
         "data_quality_warnings": data_quality_warnings or [],
         "created_at": datetime.now(timezone.utc),
     }
+    if patient_id and patient_id.strip():
+        document["patient_id"] = patient_id.strip()
+    if patient_name and patient_name.strip():
+        document["patient_name"] = patient_name.strip()
+    if disease_type and disease_type.strip():
+        document["disease_type"] = disease_type.strip()
     result = database[COLLECTION_NAME].insert_one(document)
     return str(result.inserted_id)
+
+
+def list_predictions_for_patient(patient_id: str, limit: int = 50) -> list[dict]:
+    """Return prediction_results linked to patient_id ordered by created_at descending."""
+    cursor = (
+        database[COLLECTION_NAME]
+        .find({"patient_id": patient_id})
+        .sort("created_at", DESCENDING)
+        .limit(limit)
+    )
+    results = []
+    for doc in cursor:
+        item = dict(doc)
+        item["id"] = str(item.pop("_id"))
+        results.append(item)
+    return results
 
 
 def list_recent_predictions(limit: int = 20) -> list[dict]:

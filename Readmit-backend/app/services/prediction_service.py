@@ -23,6 +23,7 @@ def load_model():
 
 
 def predict_readmission(payload: PredictionRequest) -> float:
-    record = pd.DataFrame([payload.model_dump()])
+    data = payload.model_dump(exclude={"patient_id", "patient_name", "disease_type"})
+    record = pd.DataFrame([data])
     probability = load_model().predict_proba(record)[0, 1]
     return float(probability)

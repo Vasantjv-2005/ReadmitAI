@@ -1,7 +1,11 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.deps import require_roles
 from app.repositories.audit_repository import log_audit_event
+from app.repositories.patient_repository import bulk_upsert_patient_records
 from app.schemas.auth import UserResponse
 from app.schemas.prediction import PredictionRequest, PredictionResponse
 from app.services.prediction_service import MODEL_NAME, MODEL_VERSION, predict_readmission
@@ -64,7 +68,36 @@ def predict(
 
     warnings = _detect_data_quality_warnings(payload)
     try:
-        save_prediction_result(probability, data_quality_warnings=warnings)
+        resolved_patient_id = payload.patient_id.strip() if payload.patient_id else None
+        if (
+            not resolved_patient_id
+            and (
+                (payload.patient_name and payload.patient_name.strip())
+                or (payload.disease_type and payload.disease_type.strip())
+            )
+        ):
+            resolved_patient_id = f"SYN-EST-{uuid4().hex[:6].upper()}"
+            synthetic_doc = {
+                **payload.model_dump(exclude={"patient_id", "patient_name", "disease_type"}),
+                "patient_id": resolved_patient_id,
+                "discharge_date": datetime.now(timezone.utc).date().isoformat(),
+                "readmitted_30d": 0,
+                "synthetic_record": True,
+                "status": "discharged",
+            }
+            if payload.patient_name and payload.patient_name.strip():
+                synthetic_doc["patient_name"] = payload.patient_name.strip()
+            if payload.disease_type and payload.disease_type.strip():
+                synthetic_doc["disease_type"] = payload.disease_type.strip()
+            bulk_upsert_patient_records([synthetic_doc])
+
+        save_prediction_result(
+            probability,
+            data_quality_warnings=warnings,
+            patient_name=payload.patient_name,
+            disease_type=payload.disease_type,
+            patient_id=resolved_patient_id,
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=503,
