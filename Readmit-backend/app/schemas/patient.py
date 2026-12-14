@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.visit import PatientVisitResponse
+
 PatientStatus = Literal["active", "discharged", "follow_up", "inactive"]
 
 
@@ -34,6 +36,10 @@ class PatientRecord(BaseModel):
     updated_at: datetime | None = None
     latest_probability: float | None = None
     risk_tier: str | None = None
+    visit_count: int = 0
+    customer_type: Literal["new", "returning"] = "new"
+    last_visit_date: str | None = None
+    current_admission_status: str | None = None
 
 
 class PatientCreateRequest(BaseModel):
@@ -140,6 +146,7 @@ class PatientNoteResponse(BaseModel):
 class PatientPredictionItem(BaseModel):
     id: str
     patient_id: str | None = None
+    visit_id: str | None = None
     patient_name: str | None = None
     disease_type: str | None = None
     probability: float
@@ -166,9 +173,20 @@ class TimelineEvent(BaseModel):
     source_collection: str
 
 
+class VisitOverview(BaseModel):
+    total_visits: int = 0
+    customer_type: Literal["new", "returning"] = "new"
+    customer_label: str = "New Customer"
+    latest_visit_date: str | None = None
+    current_admission_status: str | None = None
+    readmission_30d_count: int = 0
+
+
 class Patient360Response(BaseModel):
     patient: PatientRecord
     risk_overview: RiskOverview
+    visit_summary: VisitOverview
+    visits: list[PatientVisitResponse] = Field(default_factory=list)
     interventions: list[dict]
     feedback: list[dict]
     notes: list[PatientNoteResponse]

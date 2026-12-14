@@ -22,6 +22,11 @@ def ensure_prediction_indexes() -> None:
         sparse=True,
         name="idx_prediction_patient_created",
     )
+    collection.create_index(
+        [("visit_id", ASCENDING), ("created_at", DESCENDING)],
+        sparse=True,
+        name="idx_prediction_visit_created",
+    )
 
 
 def insert_prediction_result(
@@ -33,6 +38,7 @@ def insert_prediction_result(
     patient_name: str | None = None,
     disease_type: str | None = None,
     patient_id: str | None = None,
+    visit_id: str | None = None,
 ) -> str:
     """Insert a non-clinical prediction result document and return its string ID."""
     prob = float(probability)
@@ -47,6 +53,8 @@ def insert_prediction_result(
     }
     if patient_id and patient_id.strip():
         document["patient_id"] = patient_id.strip()
+    if visit_id and visit_id.strip():
+        document["visit_id"] = visit_id.strip()
     if patient_name and patient_name.strip():
         document["patient_name"] = patient_name.strip()
     if disease_type and disease_type.strip():

@@ -16,6 +16,7 @@ const navItems: { label: string; href: string; icon: React.ElementType; roles: r
   { label: 'Overview', href: '/', icon: LayoutDashboard, roles: ['admin','clinician','care_team'] },
   { label: 'Risk & explainability', href: '/predict', icon: Activity, roles: ['admin','clinician'] },
   { label: 'Patients', href: '/patients', icon: Users, roles: ['admin','clinician','care_team'] },
+  { label: 'Repeat-Visit Intelligence', href: '/repeat-visits', icon: Activity, roles: ['admin','clinician'] },
   { label: 'Weekly call list', href: '/call-list', icon: ClipboardList, roles: ['admin','clinician','care_team'] },
   { label: 'Interventions & outcomes', href: '/interventions', icon: HeartPulse, roles: ['admin','clinician','care_team'] },
   { label: 'Monitoring & reports', href: '/monitoring', icon: FileChartColumn, roles: ['admin','clinician'] },
@@ -215,6 +216,7 @@ function RegisterPage({ name, email, password, role, setName, setEmail, setPassw
 function PageContent({ path, role, staff, onToast, apiError }: { path:string; role:Role; staff:Staff; onToast:(v:string)=>void; apiError:string }) {
   if (path === '/predict') return <PredictionPage onToast={onToast}/>
   if (path === '/patients') return <PatientsPage role={role} onToast={onToast}/>
+  if (path === '/repeat-visits') return ['admin','clinician'].includes(role) ? <RepeatVisitAnalyticsPage/> : <AccessDenied/>
   if (path.startsWith('/patients/') && path.length > '/patients/'.length) return <Patient360Page patientId={decodeURIComponent(path.slice('/patients/'.length))} role={role} staff={staff} onToast={onToast}/>
   if (path === '/call-list') return <CallListPage role={role} onToast={onToast}/>
   if (path === '/interventions') return <InterventionsPage role={role} onToast={onToast}/>
@@ -233,6 +235,19 @@ function OverviewPage({ role, staff, apiError }: { role:Role; staff:Staff; apiEr
   const {data:callData,loading:callLoading,error:callError}=useApiData<unknown>('/api/prioritization/weekly-call-list')
   const {data:monitorData,loading:monitorLoading,error:monitorError}=useApiData<Record<string,unknown>>(role==='care_team'?'/api/interventions/outcomes/summary':'/api/monitoring/summary')
   const {data:outcomeData,loading:outcomeLoading,error:outcomeError}=useApiData<Record<string,any>>('/api/interventions/outcomes/summary')
+  const {data:visitSummary,loading:visitSummaryLoading}=useApiData<Record<string,any>>('/api/visits/summary')
+  const [rviStart,setRviStart]=useState('')
+  const [rviEnd,setRviEnd]=useState('')
+  const [rviCond,setRviCond]=useState('')
+  const [rviMinVisits,setRviMinVisits]=useState('1')
+  const [rviWindow,setRviWindow]=useState('30')
+  const [rviIntStatus,setRviIntStatus]=useState('')
+  const rviQs=new URLSearchParams({min_visits:rviMinVisits||'1',readmission_window_days:rviWindow||'30',limit:'10'})
+  if(rviStart)rviQs.set('start_date',rviStart)
+  if(rviEnd)rviQs.set('end_date',rviEnd)
+  if(rviCond.trim())rviQs.set('condition',rviCond.trim())
+  if(rviIntStatus)rviQs.set('intervention_status',rviIntStatus)
+  const {data:rviOverview,loading:rviLoading}=useApiData<Record<string,any>>(`/api/analytics/repeat-visit-overview?${rviQs.toString()}`,0,role!=='care_team')
   const callCount=asList(callData).length
   const name=staff.name||staff.full_name||(staff.email||staff.email_normalized||'User').split('@')[0]
   const outcomeByStatus=(outcomeData?.by_status as Record<string,number>|undefined)||{}
@@ -319,6 +334,86 @@ function OverviewPage({ role, staff, apiError }: { role:Role; staff:Staff; apiEr
     <div className="overview-grid"><section className="surface-card call-card"><div className="section-heading"><div><div className="eyebrow">THIS WEEK</div><h2>Priority follow-ups</h2><p>Ranked by model-estimated 30-day readmission risk.</p></div><Link href="/call-list" className="text-link">View call list <ArrowRight /></Link></div>{callRows.length? <div className="table-wrap"><table><thead><tr><th>Rank</th><th>Patient reference</th><th>Discharged</th><th>Estimated risk</th></tr></thead><tbody>{callRows.map((row,i)=>{const score=row.probability??row.readmission_probability??row.risk_probability??row.risk_score;return <tr key={row.patient_id||i}><td><span className="rank-pill">{row.rank??i+1}</span></td><td><Link className="patient-link" href={`/patients/${encodeURIComponent(row.patient_id)}`}>{row.patient_name||row.patient_id}</Link></td><td>{dateLabel(row.discharge_date)}</td><td><RiskMeter value={score}/></td></tr>})}</tbody></table></div>:<EmptyState title={callLoading?'Loading priority list…':'No call list available yet'} detail={callError?'The weekly list could not be loaded from the service.':'When the service returns prioritized records, they will appear here.'}/>}</section>
     <section className="surface-card actions-card"><div className="section-heading"><div><div className="eyebrow">CARE COORDINATION</div><h2>Intervention outcomes</h2><p>Live follow-up breakdown</p></div><Link href="/interventions" className="text-link">Explore <ArrowRight /></Link></div><div className="outcome-bars"><OutcomeBar label="Completed" value={outcomeByStatus.completed} tint="green"/><OutcomeBar label="In progress" value={outcomeByStatus.in_progress} tint="blue"/><OutcomeBar label="Pending" value={outcomeByStatus.pending} tint="amber"/></div><div className="quick-links" style={{marginTop:'18px'}}>{quickLinks.slice(0,3).map(({label,href,icon:Icon})=><Link href={href} key={href} className="quick-link"><span className="quick-icon"><Icon /></span><span><b>{label}</b><small>{href==='/predict'?'Estimate risk and review contributing factors':href==='/call-list'?'Review prioritized follow-ups':'Review your team’s latest activity'}</small></span><ArrowRight /></Link>)}</div></section></div>
 
+    <section className="surface-card full-card" style={{marginTop:'18px'}}>
+      <div className="section-heading">
+        <div>
+          <div className="eyebrow">HOSPITAL VISIT &amp; READMISSION TRACKING</div>
+          <h2>Patient visits overview</h2>
+          <p>Tracks unique patients, total hospital visits, returning vs. new patients, and 30-day readmissions from MongoDB (<code>patient_visits</code>).</p>
+        </div>
+        <Link href="/patients" className="text-link">Open directory <ArrowRight /></Link>
+      </div>
+      <div className="clinic-bento-grid" style={{marginTop:'14px',marginBottom:0}}>
+        <div className="clinic-num-card">
+          <div className="clinic-num-top"><span className="clinic-num-index">PATIENTS</span></div>
+          <h3>{visitSummaryLoading?'—':number(visitSummary?.total_unique_patients)} Unique</h3>
+          <p>Distinct synthetic patients in <code>patient_records</code>.</p>
+        </div>
+        <div className="clinic-num-card">
+          <div className="clinic-num-top"><span className="clinic-num-index">VISITS</span></div>
+          <h3>{visitSummaryLoading?'—':number(visitSummary?.total_hospital_visits)} Total</h3>
+          <p>{visitSummaryLoading?'—':`${number(visitSummary?.subsequent_visits)} subsequent visits recorded.`}</p>
+        </div>
+        <div className="clinic-num-card">
+          <div className="clinic-num-top"><span className="clinic-num-index">COHORT</span></div>
+          <h3>{visitSummaryLoading?'—':number(visitSummary?.returning_patients)} Returning</h3>
+          <p>{visitSummaryLoading?'—':`${number(visitSummary?.new_patients)} new single-visit patients.`}</p>
+        </div>
+        <div className="clinic-num-card">
+          <div className="clinic-num-top"><span className="clinic-num-index">30-DAY</span></div>
+          <h3>{visitSummaryLoading?'—':number(visitSummary?.readmissions_30d)} Readmissions</h3>
+          <p>Admissions within 30 days of a prior recorded discharge.</p>
+        </div>
+      </div>
+    </section>
+
+    {role!=='care_team'&&<section className="surface-card full-card" style={{marginTop:'18px'}}>
+      <div className="section-heading">
+        <div>
+          <div className="eyebrow">LONGITUDINAL PATTERN ANALYTICS</div>
+          <h2>Repeat-Visit Intelligence Overview</h2>
+          <p>Filtered cohort metrics from MongoDB (<code>patient_visits</code>, <code>interventions</code>, <code>prediction_results</code>). Predictions are excluded from actual readmission counts.</p>
+        </div>
+        <Link href="/repeat-visits" className="text-link">Full analytics <ArrowRight /></Link>
+      </div>
+      <div className="filter-controls" style={{marginTop:'12px',flexWrap:'wrap'}}>
+        <input aria-label="Start date" type="date" className="filter-select" value={rviStart} onChange={e=>setRviStart(e.target.value)}/>
+        <input aria-label="End date" type="date" className="filter-select" value={rviEnd} onChange={e=>setRviEnd(e.target.value)}/>
+        <input aria-label="Condition filter" placeholder="Filter condition…" className="filter-select" value={rviCond} onChange={e=>setRviCond(e.target.value)}/>
+        <select aria-label="Minimum visits" className="filter-select" value={rviMinVisits} onChange={e=>setRviMinVisits(e.target.value)}>
+          <option value="1">1+ visits</option><option value="2">2+ visits (repeat)</option><option value="3">3+ visits</option>
+        </select>
+        <select aria-label="Readmission window" className="filter-select" value={rviWindow} onChange={e=>setRviWindow(e.target.value)}>
+          <option value="30">30-day window</option><option value="14">14-day window</option><option value="7">7-day window</option>
+        </select>
+        <select aria-label="Intervention status" className="filter-select" value={rviIntStatus} onChange={e=>setRviIntStatus(e.target.value)}>
+          <option value="">All intervention statuses</option><option value="pending">Pending</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="unreachable">Unreachable</option>
+        </select>
+      </div>
+      <div className="clinic-bento-grid" style={{marginTop:'14px',marginBottom:0}}>
+        <div className="clinic-num-card">
+          <div className="clinic-num-top"><span className="clinic-num-index">REPEAT</span></div>
+          <h3>{rviLoading?'—':number(rviOverview?.patients_with_multiple_visits)} Patients</h3>
+          <p>Patients with 2+ recorded visits ({rviLoading?'—':number(rviOverview?.total_subsequent_visits)} subsequent visits).</p>
+        </div>
+        <div className="clinic-num-card">
+          <div className="clinic-num-top"><span className="clinic-num-index">{rviWindow}-DAY</span></div>
+          <h3>{rviLoading?'—':number(rviOverview?.confirmed_qualifying_readmissions)} Readmissions</h3>
+          <p>Confirmed qualifying inpatient readmissions ({rviLoading?'—':number(rviOverview?.undetermined_encounters)} undetermined).</p>
+        </div>
+        <div className="clinic-num-card">
+          <div className="clinic-num-top"><span className="clinic-num-index">GAPS</span></div>
+          <h3>{rviLoading?'—':number(rviOverview?.patients_with_pending_intervention_gaps)} Patients</h3>
+          <p>Outstanding interventions pending before a subsequent visit.</p>
+        </div>
+        <div className="clinic-num-card">
+          <div className="clinic-num-top"><span className="clinic-num-index">CONDITIONS</span></div>
+          <h3>{rviLoading?'—':(asList<any>(rviOverview?.repeated_conditions)[0]?.condition||'None')}</h3>
+          <p>{asList<any>(rviOverview?.repeated_conditions)[0]?`${asList<any>(rviOverview?.repeated_conditions)[0].visit_count} recurring visits`:'No repeated recorded conditions in filter'}</p>
+        </div>
+      </div>
+    </section>}
+
     <section className="helix-footer-banner">
       <div className="helix-banner-brand"><span className="brand-symbol"><img src="/logo.png" alt="ReadmitAI logo" className="brand-logo-img" /></span><div><b>Your Care<br/>Our Mission</b></div></div>
       <p>Take the next step toward proactive follow-up. Review this week’s prioritized synthetic records or run a new risk estimate.</p>
@@ -382,7 +477,7 @@ function PatientsPage({role,onToast}:{role:Role;onToast:(v:string)=>void}) {
   finally{setBusy(false);}
  }
 
- return <><PageHeading eyebrow="PATIENT DIRECTORY" title="Patients" description="Search by patient name or ID, filter by risk tier, and open any Patient 360° profile." action={<div className="heading-action">{canManage&&<button className="primary-button" onClick={()=>setShowCreate(true)}><Plus/>Create patient</button>}<button className="secondary-button" onClick={reload}><Activity/>Refresh</button></div>}/><div className="notice-callout"><ShieldCheck/><span>Directory data is synthetic and for workflow testing only. Do not enter real patient health information.</span></div><ErrorBanner error={error} retry={reload}/><section className="surface-card full-card"><div className="list-toolbar"><div><h2>Patient directory <span className="count-badge">{loading?'…':(data as any)?.total??rows.length}</span></h2><p>Showing {rows.length} matching records from MongoDB.</p></div><div className="filter-controls"><label className="search-box"><Search/><input aria-label="Search by name or patient ID" placeholder="Search name or ID" value={search} onChange={(e)=>setSearch(e.target.value)}/></label><select aria-label="Filter by risk tier" className="filter-select" value={riskTier} onChange={(e)=>setRiskTier(e.target.value)}><option value="">All risk tiers</option><option value="high">High (≥ 50%)</option><option value="moderate">Moderate (30–49%)</option><option value="normal">Normal (&lt; 30%)</option></select></div></div><div className="table-wrap"><table><thead><tr><th>Patient name</th><th>Patient ID</th><th>Status</th><th>Condition</th><th>Discharge date</th><th>Latest risk</th><th>Actions</th></tr></thead><tbody>{rows.map((row,index)=><tr key={`${row.patient_id}-${index}`}><td><Link className="patient-link" href={`/patients/${encodeURIComponent(row.patient_id)}`}>{row.patient_name||row.patient_id}</Link>{!row.patient_name&&<small className="table-sub">Name not set</small>}</td><td>{row.patient_id||'—'}</td><td><span className={`status-pill status-${row.status||'discharged'}`}>{String(row.status||'discharged').replaceAll('_',' ')}</span></td><td>{row.disease_type||'—'}</td><td>{dateLabel(row.discharge_date)}</td><td><RiskMeter value={row.latest_probability}/></td><td><div className="admin-row-actions"><Link className="small-action" href={`/patients/${encodeURIComponent(row.patient_id)}`}>360° Profile</Link>{canManage&&<button className="small-action" onClick={()=>setEditing(row)}>Edit</button>}</div></td></tr>)}</tbody></table>{loading&&<div className="table-loading"><div/><div/><div/></div>}{!loading&&!rows.length&&<EmptyState title={error?'Patient directory unavailable':search||riskTier?'No matching patients':'No patient records returned'} detail={error?'Try again when the service is available.':'Try adjusting your search or risk filter.'} icon={Users}/>}</div></section>
+ return <><PageHeading eyebrow="PATIENT DIRECTORY" title="Patients" description="Search by patient name or ID, filter by risk tier, and open any Patient 360° profile." action={<div className="heading-action">{canManage&&<button className="primary-button" onClick={()=>setShowCreate(true)}><Plus/>Create patient</button>}<button className="secondary-button" onClick={reload}><Activity/>Refresh</button></div>}/><div className="notice-callout"><ShieldCheck/><span>Directory data is synthetic and for workflow testing only. Do not enter real patient health information.</span></div><ErrorBanner error={error} retry={reload}/><section className="surface-card full-card"><div className="list-toolbar"><div><h2>Patient directory <span className="count-badge">{loading?'…':(data as any)?.total??rows.length}</span></h2><p>Showing {rows.length} matching records from MongoDB.</p></div><div className="filter-controls"><label className="search-box"><Search/><input aria-label="Search by name or patient ID" placeholder="Search name or ID" value={search} onChange={(e)=>setSearch(e.target.value)}/></label><select aria-label="Filter by risk tier" className="filter-select" value={riskTier} onChange={(e)=>setRiskTier(e.target.value)}><option value="">All risk tiers</option><option value="high">High (≥ 50%)</option><option value="moderate">Moderate (30–49%)</option><option value="normal">Normal (&lt; 30%)</option></select></div></div><div className="table-wrap"><table><thead><tr><th>Patient name</th><th>Patient ID</th><th>Visits / Customer</th><th>Status</th><th>Condition</th><th>Discharge date</th><th>Latest risk</th><th>Actions</th></tr></thead><tbody>{rows.map((row,index)=><tr key={`${row.patient_id}-${index}`}><td><Link className="patient-link" href={`/patients/${encodeURIComponent(row.patient_id)}`}>{row.patient_name||row.patient_id}</Link>{!row.patient_name&&<small className="table-sub">Name not set</small>}</td><td>{row.patient_id||'—'}</td><td><span className={`status-pill ${(row.visit_count||0)>=2?'status-completed':'status-pending'}`}>{(row.visit_count||0)>=2?`Returning · ${row.visit_count} visits`:(row.visit_count||0)===1?'New Customer · Visit #1':'New Customer'}</span></td><td><span className={`status-pill status-${row.status||'discharged'}`}>{String(row.status||'discharged').replaceAll('_',' ')}</span></td><td>{row.disease_type||'—'}</td><td>{dateLabel(row.discharge_date)}</td><td><RiskMeter value={row.latest_probability}/></td><td><div className="admin-row-actions"><Link className="small-action" href={`/patients/${encodeURIComponent(row.patient_id)}`}>360° Profile</Link>{canManage&&<button className="small-action" onClick={()=>setEditing(row)}>Edit</button>}</div></td></tr>)}</tbody></table>{loading&&<div className="table-loading"><div/><div/><div/></div>}{!loading&&!rows.length&&<EmptyState title={error?'Patient directory unavailable':search||riskTier?'No matching patients':'No patient records returned'} detail={error?'Try again when the service is available.':'Try adjusting your search or risk filter.'} icon={Users}/>}</div></section>
  {showCreate&&<div className="modal-backdrop" onClick={()=>setShowCreate(false)}><section className="edit-modal" onClick={e=>e.stopPropagation()}><div className="drawer-head"><div><div className="eyebrow">NEW SYNTHETIC RECORD</div><h2>Create patient</h2></div><button className="icon-button" aria-label="Close" onClick={()=>setShowCreate(false)}><X/></button></div><form className="stack-form" onSubmit={createPatient}><label>Patient name<input name="patient_name" required minLength={2} maxLength={100} placeholder="e.g. Demo Patient Alpha"/></label><label>Condition / disease type<input name="disease_type" maxLength={100} placeholder="e.g. Cardiovascular / Heart Failure"/></label><div className="prediction-fields"><label>Age<input name="age" type="number" required min={0} max={120} defaultValue={55}/></label><label>Sex<select name="sex" required defaultValue="female"><option value="female">female</option><option value="male">male</option></select></label><label>Payer<select name="payer" required defaultValue="Medicare">{['Medicare','Medicaid','Private','Self-pay','Other'].map(p=><option key={p} value={p}>{p}</option>)}</select></label><label>Status<select name="status" defaultValue="discharged">{['discharged','active','follow_up','inactive'].map(s=><option key={s} value={s}>{s.replaceAll('_',' ')}</option>)}</select></label><label>Discharge date<input name="discharge_date" type="date" required defaultValue={new Date().toISOString().slice(0,10)}/></label><label>Length of stay (days)<input name="length_of_stay_days" type="number" min={1} max={365} defaultValue={3}/></label><label>Prior admissions (12m)<input name="prior_admissions_12m" type="number" min={0} defaultValue={1}/></label><label>ED visits (12m)<input name="ed_visits_12m" type="number" min={0} defaultValue={0}/></label><label>Chronic conditions<input name="chronic_condition_count" type="number" min={0} defaultValue={2}/></label><label>Medication count<input name="medication_count" type="number" min={0} defaultValue={5}/></label><label>Discharge disposition<select name="discharge_disposition" defaultValue="home">{['home','home_health','rehab','skilled_nursing','other'].map(d=><option key={d} value={d}>{d.replaceAll('_',' ')}</option>)}</select></label><label>Follow-up scheduled<select name="follow_up_scheduled" defaultValue="1"><option value="1">Yes</option><option value="0">No</option></select></label></div><button className="primary-button" disabled={busy}>{busy?'Saving…':'Create patient record'}</button></form></section></div>}
  {editing&&<div className="modal-backdrop" onClick={()=>setEditing(null)}><section className="edit-modal" onClick={e=>e.stopPropagation()}><div className="drawer-head"><div><div className="eyebrow">UPDATE PATIENT</div><h2>{editing.patient_id}</h2></div><button className="icon-button" aria-label="Close" onClick={()=>setEditing(null)}><X/></button></div><form className="stack-form" onSubmit={updatePatient}><label>Patient name<input name="patient_name" required minLength={2} maxLength={100} defaultValue={editing.patient_name||''} placeholder="Enter patient name"/></label><label>Condition / disease type<input name="disease_type" maxLength={100} defaultValue={editing.disease_type||''}/></label><label>Status<select name="status" defaultValue={editing.status||'discharged'}>{['discharged','active','follow_up','inactive'].map(s=><option key={s} value={s}>{s.replaceAll('_',' ')}</option>)}</select></label><button className="primary-button" disabled={busy}><Check/>{busy?'Saving…':'Save changes'}</button></form></section></div>}
  </>
@@ -391,13 +486,46 @@ function PatientsPage({role,onToast}:{role:Role;onToast:(v:string)=>void}) {
 function Patient360Page({patientId,role,staff,onToast}:{patientId:string;role:Role;staff:Staff;onToast:(v:string)=>void}) {
  const [refresh,setRefresh]=useState(0);
  const {data,loading,error,reload}=useApiData<any>(`/api/patients/${encodeURIComponent(patientId)}`,refresh);
- const [tab,setTab]=useState<'overview'|'interventions'|'timeline'|'notes'>('overview');
+ const [tab,setTab]=useState<'overview'|'visits'|'intelligence'|'interventions'|'timeline'|'notes'>('overview');
+ const canManage=role==='admin'||role==='clinician';
+ const {data:rviData,loading:rviLoading,error:rviError}=useApiData<any>(`/api/patients/${encodeURIComponent(patientId)}/repeat-visit-intelligence`,refresh,canManage);
  const [editingName,setEditingName]=useState(false);
+ const [showVisitModal,setShowVisitModal]=useState(false);
+ const [visitIdemKey,setVisitIdemKey]=useState('');
  const [noteText,setNoteText]=useState('');
  const [editingNote,setEditingNote]=useState<any>(null);
  const [busy,setBusy]=useState(false);
- const canManage=role==='admin'||role==='clinician';
  const canEditInterventions=role==='admin'||role==='care_team';
+
+ function openNewVisitModal(){
+  const key = (typeof crypto!=='undefined' && typeof crypto.randomUUID==='function') ? crypto.randomUUID() : `vis-${Date.now()}-${Math.random().toString(36).slice(2,8)}`;
+  setVisitIdemKey(key);
+  setShowVisitModal(true);
+ }
+
+ async function recordVisit(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault();setBusy(true);
+  const f=new FormData(e.currentTarget);
+  const disDate=String(f.get('discharge_date')||'').trim();
+  const disDisp=String(f.get('discharge_disposition')||'').trim();
+  const losRaw=String(f.get('length_of_stay_days')||'').trim();
+  try{
+   const res=await api<any>(`/api/patients/${encodeURIComponent(patientId)}/visits`,{method:'POST',body:JSON.stringify({
+    visit_date:f.get('visit_date'),
+    discharge_date:disDate||null,
+    department:String(f.get('department')||'').trim()||null,
+    reason_for_visit:String(f.get('reason_for_visit')||'').trim(),
+    disease_type:String(f.get('disease_type')||'').trim()||null,
+    admission_status:f.get('admission_status')||'admitted',
+    discharge_disposition:disDisp||null,
+    length_of_stay_days:losRaw?Number(losRaw):null,
+    idempotency_key:visitIdemKey||null,
+   })});
+   setShowVisitModal(false);setRefresh(r=>r+1);
+   onToast(res.idempotent_replay?`Visit #${res.visit_number} already recorded.`:`Visit #${res.visit_number} recorded in MongoDB.`);
+  }catch(err){onToast(err instanceof Error?err.message:'Could not record visit.');}
+  finally{setBusy(false);}
+ }
 
  async function saveName(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();setBusy(true);
@@ -413,11 +541,12 @@ function Patient360Page({patientId,role,staff,onToast}:{patientId:string;role:Ro
   finally{setBusy(false);}
  }
 
- async function scoreNow(){
+ async function scoreNow(visitId?:string){
   setBusy(true);
   try{
-   await api(`/api/patients/${encodeURIComponent(patientId)}/predict`,{method:'POST'});
-   setRefresh(refresh+1);onToast('New prediction linked to patient.');
+   const qs=visitId?`?visit_id=${encodeURIComponent(visitId)}`:'';
+   await api(`/api/patients/${encodeURIComponent(patientId)}/predict${qs}`,{method:'POST'});
+   setRefresh(r=>r+1);onToast(visitId?'New risk estimate linked to visit & patient.':'New prediction linked to patient.');
   }catch(err){onToast(err instanceof Error?err.message:'Could not score patient.');}
   finally{setBusy(false);}
  }
@@ -446,26 +575,30 @@ function Patient360Page({patientId,role,staff,onToast}:{patientId:string;role:Ro
 
  const p=data.patient;
  const risk=data.risk_overview||{};
+ const visitSummary=data.visit_summary||{};
+ const visits=asList<any>(data.visits);
  const preds=asList<any>(risk.predictions);
  const interventions=asList<any>(data.interventions);
  const feedback=asList<any>(data.feedback);
  const notes=asList<any>(data.notes);
  const timeline=asList<any>(data.timeline);
  const displayName=p.patient_name||p.patient_id;
+ const totalVisits=Number(visitSummary.total_visits??p.visit_count??visits.length??0);
+ const customerLabel=visitSummary.customer_label||(totalVisits>=2?`Returning Customer · ${totalVisits} Visits`:totalVisits===1?'New Customer · Visit #1':'New Customer');
 
  return <>
-  <PageHeading eyebrow="PATIENT 360° PROFILE" title={displayName} description={`ID: ${p.patient_id} · Status: ${String(p.status||'discharged').replaceAll('_',' ')}${p.disease_type?` · ${p.disease_type}`:''}`} action={<div className="heading-action"><Link className="secondary-button" href="/patients"><ChevronLeft/>All patients</Link>{canManage&&<button className="secondary-button" onClick={()=>setEditingName(true)}>Edit name / details</button>}{canManage&&<button className="primary-button" disabled={busy} onClick={scoreNow}><Activity/>Score &amp; save prediction</button>}</div>}/>
+  <PageHeading eyebrow="PATIENT 360° PROFILE" title={displayName} description={`ID: ${p.patient_id} · ${customerLabel} · Status: ${String(p.status||'discharged').replaceAll('_',' ')}${p.disease_type?` · ${p.disease_type}`:''}`} action={<div className="heading-action"><Link className="secondary-button" href="/patients"><ChevronLeft/>All patients</Link>{canManage&&<button className="secondary-button" onClick={()=>setEditingName(true)}>Edit name / details</button>}{canManage&&<button className="secondary-button" disabled={busy} onClick={()=>void scoreNow()}><Activity/>Score &amp; save prediction</button>}{canManage&&<button className="primary-button" disabled={busy} onClick={openNewVisitModal}><Plus/>Record New Visit</button>}</div>}/>
   <div className="notice-callout"><ShieldCheck/><span>{data.notice}</span></div>
 
   <div className="helix-four-cards">
    <div className="helix-specialty-card mint"><div className="helix-card-top"><span className="helix-card-icon"><Gauge/></span><span className={`status-pill status-${risk.risk_category||'normal'}`}>{risk.risk_category||'normal'}</span></div><h3>{percent(risk.latest_probability)}</h3><p>Latest 30-day risk ({risk.model_name||'calibrated'} v{risk.model_version||'1.0.0'})</p></div>
-   <div className="helix-specialty-card sky"><div className="helix-card-top"><span className="helix-card-icon"><Activity/></span></div><h3>{preds.length}</h3><p>Saved predictions linked to this patient</p></div>
-   <div className="helix-specialty-card sage"><div className="helix-card-top"><span className="helix-card-icon"><HeartPulse/></span></div><h3>{interventions.length}</h3><p>Assigned care interventions</p></div>
-   <div className="helix-specialty-card cream"><div className="helix-card-top"><span className="helix-card-icon"><MessageSquareText/></span></div><h3>{notes.length}</h3><p>Clinician &amp; care team notes</p></div>
+   <div className="helix-specialty-card sky"><div className="helix-card-top"><span className="helix-card-icon"><CalendarDays/></span><span className={`status-pill ${totalVisits>=2?'status-completed':'status-pending'}`}>{totalVisits>=2?`Returning (${totalVisits})`:'New Customer'}</span></div><h3>{totalVisits} {totalVisits===1?'Visit':'Visits'}</h3><p>{visitSummary.latest_visit_date?`Latest: ${dateLabel(visitSummary.latest_visit_date)} · ${visitSummary.current_admission_status||'recorded'}`:'No hospital visits recorded yet'}</p></div>
+   <div className="helix-specialty-card sage"><div className="helix-card-top"><span className="helix-card-icon"><Activity/></span></div><h3>{visitSummary.readmission_30d_count||0}</h3><p>30-day readmissions · {preds.length} saved predictions</p></div>
+   <div className="helix-specialty-card cream"><div className="helix-card-top"><span className="helix-card-icon"><HeartPulse/></span></div><h3>{interventions.length} / {notes.length}</h3><p>Interventions assigned / clinician notes</p></div>
   </div>
 
   <div className="tab-list" role="tablist">
-   {[['overview','Overview & Risk'],['interventions',`Interventions & Feedback (${interventions.length})`],['timeline',`Timeline (${timeline.length})`],['notes',`Clinician Notes (${notes.length})`]].map(([k,l])=><button key={k} role="tab" aria-selected={tab===k} className={tab===k?'tab-active':''} onClick={()=>setTab(k as any)}>{l}</button>)}
+   {[['overview','Overview & Risk'],['visits',`Visits & Admissions (${visits.length})`],...(canManage?[['intelligence','Repeat-Visit Intelligence']]:[]),['interventions',`Interventions & Feedback (${interventions.length})`],['timeline',`Timeline (${timeline.length})`],['notes',`Clinician Notes (${notes.length})`]].map(([k,l])=><button key={k} role="tab" aria-selected={tab===k} className={tab===k?'tab-active':''} onClick={()=>setTab(k as any)}>{l}</button>)}
   </div>
 
   {tab==='overview'&&<div className="overview-grid">
@@ -482,6 +615,8 @@ function Patient360Page({patientId,role,staff,onToast}:{patientId:string;role:Ro
     <div className="breakdown-row"><span>Prior admissions (12m) / ED visits (12m)</span><b>{p.prior_admissions_12m} / {p.ed_visits_12m}</b></div>
     <div className="breakdown-row"><span>Chronic conditions / Medications</span><b>{p.chronic_condition_count} / {p.medication_count}</b></div>
     <div className="breakdown-row"><span>Follow-up scheduled</span><b>{p.follow_up_scheduled?'Yes':'No'}</b></div>
+    <div className="breakdown-row"><span>Total hospital visits</span><b>{totalVisits} ({totalVisits>=2?'Returning Customer':'New Customer'})</b></div>
+    <div className="breakdown-row"><span>Latest visit / admission</span><b>{visitSummary.latest_visit_date?`${dateLabel(visitSummary.latest_visit_date)} (${visitSummary.current_admission_status||'recorded'})`:'—'}</b></div>
     <div className="breakdown-row"><span>Record created</span><b>{p.created_at?dateLabel(p.created_at):'Seeded dataset'}</b></div>
    </section>
 
@@ -491,6 +626,69 @@ function Patient360Page({patientId,role,staff,onToast}:{patientId:string;role:Ro
      <div className="histogram" style={{height:'140px'}}>{preds.slice(0,8).reverse().map((pr:any,i:number)=><div className="histogram-col" key={pr.id||i}><span>{percent(pr.probability)}</span><i style={{height:`${Math.max(10,Math.round(pr.probability*100))}%`}}/><small>{dateLabel(pr.created_at)}</small></div>)}</div>
      <div className="table-wrap" style={{marginTop:'14px'}}><table><thead><tr><th>Date</th><th>Score</th><th>Tier</th><th>Version</th></tr></thead><tbody>{preds.map((pr:any)=><tr key={pr.id}><td>{dateLabel(pr.created_at)}</td><td><b>{percent(pr.probability)}</b></td><td>{pr.risk_tier}</td><td>v{pr.model_version}</td></tr>)}</tbody></table></div>
     </>:<EmptyState title="No saved predictions yet" detail="Use Score & save prediction above to persist a risk score for this patient." icon={Gauge}/>}
+   </section>
+  </div>}
+
+  {tab==='visits'&&<section className="surface-card full-card">
+   <div className="section-heading">
+    <div>
+     <div className="eyebrow">HOSPITAL VISIT HISTORY · {customerLabel.toUpperCase()}</div>
+     <h2>Visits &amp; admissions ({visits.length})</h2>
+     <p>Every hospital visit for {p.patient_id} is stored as a separate record in MongoDB (<code>patient_visits</code>).</p>
+    </div>
+    {canManage&&<button className="primary-button" disabled={busy} onClick={openNewVisitModal}><Plus/>Record New Visit</button>}
+   </div>
+   {visits.length?<div className="table-wrap" style={{marginTop:'14px'}}><table><thead><tr><th>Visit #</th><th>Visit ID</th><th>Visit date</th><th>Discharge date</th><th>Department &amp; reason</th><th>Status</th><th>Associated risk</th><th>Actions</th></tr></thead><tbody>{visits.map((v:any)=>{const latestPred=asList<any>(v.predictions)[0];return <tr key={v.visit_id}><td><b>Visit #{v.visit_number}</b>{v.is_30d_readmission&&<div><span className="status-pill status-high">30d readmission</span></div>}</td><td><code>{v.visit_id}</code></td><td>{dateLabel(v.visit_date)}</td><td>{dateLabel(v.discharge_date)}</td><td><b>{v.department||'General'}</b><div><small>{v.reason_for_visit}</small>{v.disease_type&&<small className="table-sub"> · {v.disease_type}</small>}</div></td><td><span className={`status-pill status-${v.admission_status||'admitted'}`}>{String(v.admission_status||'admitted').replaceAll('_',' ')}</span></td><td>{latestPred?<RiskMeter value={latestPred.probability}/>:<span className="table-sub">Not scored</span>}</td><td>{canManage&&<button className="small-action" disabled={busy} onClick={()=>void scoreNow(v.visit_id)}>Score visit</button>}</td></tr>})}</tbody></table></div>:<EmptyState title="No hospital visits recorded yet" detail="Click Record New Visit to add Visit #1 for this patient without duplicating their patient record." icon={CalendarDays}/>}
+  </section>}
+
+  {tab==='intelligence'&&canManage&&<div className="report-grid">
+   <ErrorBanner error={rviError}/>
+   <section className="surface-card full-card">
+    <div className="section-heading"><div><div className="eyebrow">LONGITUDINAL PATTERN INTELLIGENCE</div><h2>Repeat-Visit Intelligence</h2><p>{rviData?.notice||'Evidence-backed longitudinal review of visits, conditions, intervention timing, and risk history.'}</p></div></div>
+    {rviLoading?<div className="table-loading"><div/><div/><div/></div>:rviData?<>
+     <div className="clinic-bento-grid" style={{marginTop:'14px'}}>
+      <div className="clinic-num-card"><div className="clinic-num-top"><span className="clinic-num-index">TOTAL</span></div><h3>{rviData.statistics?.total_hospital_visits??0}</h3><p>Total hospital visits ({rviData.statistics?.total_admissions??0} inpatient admissions)</p></div>
+      <div className="clinic-num-card"><div className="clinic-num-top"><span className="clinic-num-index">REPEAT</span></div><h3>{rviData.statistics?.subsequent_visits??0}</h3><p>Subsequent visits after index encounter</p></div>
+      <div className="clinic-num-card"><div className="clinic-num-top"><span className="clinic-num-index">30-DAY</span></div><h3>{rviData.statistics?.recorded_readmissions??0}</h3><p>Qualifying 30-day inpatient readmissions ({rviData.statistics?.undetermined_readmissions??0} undetermined)</p></div>
+      <div className="clinic-num-card"><div className="clinic-num-top"><span className="clinic-num-index">INTERVAL</span></div><h3>{rviData.statistics?.average_visit_interval_days!==null&&rviData.statistics?.average_visit_interval_days!==undefined?`${rviData.statistics.average_visit_interval_days}d`:'N/A'}</h3><p>Average days between recorded visits</p></div>
+     </div>
+     <p style={{fontSize:'12px',color:'var(--muted)',marginBottom:'16px'}}>{rviData.readmission_definition}</p>
+
+     <div className="overview-grid">
+      <section className="surface-card call-card">
+       <div className="section-heading"><div><div className="eyebrow">PATTERN OBSERVATIONS</div><h3>Evidence-backed observations</h3><p>Observed patterns only — not medical diagnoses or causal findings.</p></div></div>
+       {asList<any>(rviData.pattern_observations).length?asList<any>(rviData.pattern_observations).map((obs:any,idx:number)=><div className="history-item" key={idx}><span className="history-dot"/><div><b>{obs.description}</b><p><small>Method: {obs.calculation_method} · Supporting events: {obs.supporting_event_count}</small></p><p><small>Limitation: {obs.evidence_limitations}</small></p>{asList<string>(obs.relevant_visit_ids).length>0&&<small>Visits: {obs.relevant_visit_ids.join(', ')}</small>}</div></div>):<EmptyState title="No repeat-visit patterns detected yet" detail="Record additional visits, conditions, or interventions to surface longitudinal patterns." icon={Activity}/>}
+      </section>
+
+      <section className="surface-card actions-card">
+       <div className="section-heading"><div><div className="eyebrow">RECURRING CONDITIONS</div><h3>Condition frequency</h3><p>{rviData.condition_patterns?.notice}</p></div></div>
+       {asList<any>(rviData.condition_patterns?.conditions).length?<div className="outcome-bars">{asList<any>(rviData.condition_patterns?.conditions).map((c:any)=><div className="outcome-row" key={c.condition}><span>{c.condition} {c.is_recurring?'(Recurring)':''}</span><div className="outcome-track"><i className={c.is_recurring?'amber':'blue'} style={{width:`${Math.min(100,c.visit_count*25)}%`}}/></div><b className="tabular">{c.visit_count}</b></div>)}</div>:<EmptyState title="No recorded conditions" detail="No disease_type values were recorded on visits." icon={HeartPulse}/>}
+      </section>
+     </div>
+
+     <div className="overview-grid" style={{marginTop:'18px'}}>
+      <section className="surface-card call-card">
+       <div className="section-heading"><div><div className="eyebrow">CARE COORDINATION TIMING</div><h3>Intervention gap analysis</h3><p>{rviData.intervention_gaps?.notice}</p></div><Link className="text-link" href="/interventions">Open interventions <ArrowRight/></Link></div>
+       <div className="breakdown-row"><span>Pending before subsequent visit</span><b>{rviData.intervention_gaps?.pending_before_subsequent_visit_count??0}</b></div>
+       <div className="breakdown-row"><span>Completed before subsequent visit</span><b>{rviData.intervention_gaps?.completed_before_subsequent_visit_count??0}</b></div>
+       <div className="breakdown-row"><span>Missing recorded outcomes</span><b>{rviData.intervention_gaps?.missing_outcome_count??0}</b></div>
+       {asList<any>(rviData.intervention_gaps?.gaps).length>0&&<div className="table-wrap" style={{marginTop:'12px'}}><table><thead><tr><th>Type</th><th>Status</th><th>Gap category</th><th>Observation</th></tr></thead><tbody>{asList<any>(rviData.intervention_gaps?.gaps).map((g:any)=><tr key={g.intervention_id}><td>{String(g.intervention_type).replaceAll('_',' ')}</td><td><span className={`status-pill status-${g.status}`}>{g.status}</span></td><td>{String(g.gap_category).replaceAll('_',' ')}</td><td><small>{g.observation}</small></td></tr>)}</tbody></table></div>}
+      </section>
+
+      <section className="surface-card actions-card">
+       <div className="section-heading"><div><div className="eyebrow">PREDICTION COMPARISON</div><h3>Risk history over time</h3><p>{rviData.prediction_history?.notice}</p></div></div>
+       {asList<any>(rviData.prediction_history?.items).length?<>
+        <div className="histogram" style={{height:'130px'}}>{asList<any>(rviData.prediction_history?.items).slice(-8).map((pr:any,i:number)=><div className="histogram-col" key={pr.prediction_id||i}><span>{percent(pr.probability)}</span><i style={{height:`${Math.max(10,Math.round(pr.probability*100))}%`}}/><small>{dateLabel(pr.created_at)}</small></div>)}</div>
+        <div className="table-wrap" style={{marginTop:'12px'}}><table><thead><tr><th>Date</th><th>Probability</th><th>Category</th><th>Change</th><th>Model</th></tr></thead><tbody>{asList<any>(rviData.prediction_history?.items).map((pr:any)=><tr key={pr.prediction_id}><td>{dateLabel(pr.created_at)}</td><td><b>{percent(pr.probability)}</b></td><td>{pr.risk_category}</td><td><small>{pr.risk_change_from_previous||'—'}</small></td><td>v{pr.model_version}</td></tr>)}</tbody></table></div>
+       </>:<EmptyState title="No prediction history" detail="Score this patient to compare risk estimates over time." icon={Gauge}/>}
+      </section>
+     </div>
+
+     <section className="surface-card full-card" style={{marginTop:'18px'}}>
+      <div className="section-heading"><div><div className="eyebrow">PATIENT JOURNEY TIMELINE</div><h3>Chronological encounter &amp; care sequence</h3><p>Ordered chronologically from MongoDB records.</p></div></div>
+      <div style={{marginTop:'12px'}}>{asList<any>(rviData.journey_timeline).map((ev:any,i:number)=><div className="history-item" key={i}><span className="history-dot"/><div><b>{ev.title}</b> <span className="status-pill status-pending">{ev.source_collection}</span><p>{ev.description}</p><small>{dateLabel(ev.timestamp)}</small></div></div>)}{!asList<any>(rviData.journey_timeline).length&&<EmptyState title="No journey events" detail="No events found for this patient."/>}</div>
+     </section>
+    </>:<EmptyState title="Repeat-Visit Intelligence unavailable" detail="Unable to load longitudinal intelligence." icon={Activity}/>}
    </section>
   </div>}
 
@@ -516,6 +714,7 @@ function Patient360Page({patientId,role,staff,onToast}:{patientId:string;role:Ro
    <div>{notes.map((n:any)=><div className="history-item" key={n.id}><span className="history-dot"/><div><b>{n.author_name}</b> <span className="status-pill status-pending">{n.author_role}</span><p>{n.content}</p><small>{dateLabel(n.created_at)}{n.updated_at&&n.updated_at!==n.created_at?` · edited ${dateLabel(n.updated_at)}`:''}</small>{(role==='admin'||n.author_id===staff.id)&&<button className="small-action" style={{marginLeft:'10px'}} onClick={()=>setEditingNote(n)}>Edit</button>}</div></div>)}{!notes.length&&<EmptyState title="No notes yet" detail="Add the first note above." icon={MessageSquareText}/>}</div>
   </section>}
 
+  {showVisitModal&&<div className="modal-backdrop" onClick={()=>setShowVisitModal(false)}><section className="edit-modal" onClick={e=>e.stopPropagation()}><div className="drawer-head"><div><div className="eyebrow">RECORD HOSPITAL VISIT · {p.patient_id}</div><h2>Visit #{totalVisits+1} for {displayName}</h2></div><button className="icon-button" aria-label="Close" onClick={()=>setShowVisitModal(false)}><X/></button></div><form className="stack-form" onSubmit={recordVisit}><div className="prediction-fields"><label>Visit / admission date<input name="visit_date" type="date" required defaultValue={new Date().toISOString().slice(0,10)}/></label><label>Admission status / visit type<select name="admission_status" defaultValue="normal_visit"><option value="normal_visit">Normal visit</option><option value="follow_up">Follow-up visit</option><option value="emergency">Emergency visit</option><option value="admitted">Admitted</option><option value="discharged">Discharged</option><option value="observation">Observation</option><option value="outpatient">Outpatient</option><option value="telehealth">Telehealth</option></select></label><label>Discharge date (optional)<input name="discharge_date" type="date"/></label><label>Department / hospital unit<input name="department" maxLength={100} placeholder="e.g. Cardiology"/></label><label>Condition / disease type<input name="disease_type" maxLength={100} defaultValue={p.disease_type||''} placeholder="e.g. Cardiovascular / Heart Failure"/></label><label>Length of stay (days, optional)<input name="length_of_stay_days" type="number" min={1} max={365} placeholder="e.g. 3"/></label></div><label>Reason for visit<input name="reason_for_visit" required minLength={2} maxLength={300} placeholder="e.g. Follow-up admission for shortness of breath"/></label><label>Discharge disposition (if discharged)<select name="discharge_disposition" defaultValue=""><option value="">None / still admitted</option>{['home','home_health','rehab','skilled_nursing','other'].map(d=><option key={d} value={d}>{d.replaceAll('_',' ')}</option>)}</select></label><button className="primary-button" disabled={busy}><Check/>{busy?'Saving visit…':`Save Visit #${totalVisits+1}`}</button></form></section></div>}
   {editingName&&<div className="modal-backdrop" onClick={()=>setEditingName(false)}><section className="edit-modal" onClick={e=>e.stopPropagation()}><div className="drawer-head"><div><div className="eyebrow">EDIT PATIENT</div><h2>{p.patient_id}</h2></div><button className="icon-button" aria-label="Close" onClick={()=>setEditingName(false)}><X/></button></div><form className="stack-form" onSubmit={saveName}><label>Patient name<input name="patient_name" required minLength={2} maxLength={100} defaultValue={p.patient_name||''} placeholder="Enter patient name"/></label><label>Condition / disease type<input name="disease_type" maxLength={100} defaultValue={p.disease_type||''}/></label><label>Status<select name="status" defaultValue={p.status||'discharged'}>{['discharged','active','follow_up','inactive'].map(s=><option key={s} value={s}>{s.replaceAll('_',' ')}</option>)}</select></label><button className="primary-button" disabled={busy}><Check/>Save changes</button></form></section></div>}
   {editingNote&&<div className="modal-backdrop" onClick={()=>setEditingNote(null)}><section className="edit-modal" onClick={e=>e.stopPropagation()}><div className="drawer-head"><div><div className="eyebrow">EDIT NOTE</div><h2>Update note</h2></div><button className="icon-button" aria-label="Close" onClick={()=>setEditingNote(null)}><X/></button></div><form className="stack-form" onSubmit={saveNoteEdit}><label>Note content<textarea name="content" required maxLength={1000} rows={4} defaultValue={editingNote.content}/></label><button className="primary-button" disabled={busy}><Check/>Save note</button></form></section></div>}
  </>;
@@ -548,3 +747,74 @@ function DataTable({title,rows,loading,columns}:{title:string;rows:any[];loading
 function AdminPage({onToast}:{onToast:(v:string)=>void}) {const [tab,setTab]=useState('users');const [refresh,setRefresh]=useState(0);const endpoints:Record<string,string>={users:'/api/auth/users',models:'/api/model-versions',imports:'/api/data-import-jobs',audit:'/api/audit/events'};const {data,loading,error,reload}=useApiData<unknown>(endpoints[tab],refresh);const rows=asList<any>(data);const [auditSearch,setAuditSearch]=useState('');const visibleRows=tab==='audit'&&auditSearch.trim()?rows.filter(row=>['event_type','resource_type','resource_id','status'].some(key=>String(row[key]??'').toLowerCase().includes(auditSearch.trim().toLowerCase()))):rows;const [showCreate,setShowCreate]=useState(false);const [newUser,setNewUser]=useState({email:'',name:'',role:'clinician',password:''});const [busy,setBusy]=useState(false);async function createUser(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);try{await api('/api/auth/users',{method:'POST',body:JSON.stringify(newUser)});setShowCreate(false);setNewUser({email:'',name:'',role:'clinician',password:''});setRefresh(refresh+1);onToast('Staff account created.')}catch(err){onToast(err instanceof Error?err.message:'Unable to create staff account.')}finally{setBusy(false)}}async function updateUser(id:string,kind:'status'|'role',value:string|boolean){try{await api(`/api/auth/users/${encodeURIComponent(id)}/${kind}`,{method:'PATCH',body:JSON.stringify(kind==='status'?{is_active:value}:{role:value})});setRefresh(refresh+1);onToast('Staff record updated.')}catch(err){onToast(err instanceof Error?err.message:'Unable to update staff record.')}}async function seed(){try{await api('/api/data-import-jobs/run-synthetic-seed',{method:'POST'});setRefresh(refresh+1);onToast('Synthetic seed job completed.')}catch(err){onToast(err instanceof Error?err.message:'Could not start seed job.')}}const columns:Record<string,string[]>={users:['name','email_normalized','role','is_active'],models:['model_name','version','status','created_at'],imports:['job_id','dataset_label','status','total_rows_read','submitted_at'],audit:['created_at','event_type','resource_type','resource_id','status']};return <><PageHeading eyebrow="SYSTEM MANAGEMENT" title="Admin console" description="Manage staff access, model versions, imports, and audit history." action={<button className="secondary-button" onClick={()=>setRefresh(refresh+1)}><Activity/>Refresh records</button>}/><div className="tab-list" role="tablist">{[['users','Staff users'],['models','Model versions'],['imports','Data import jobs'],['audit','Audit events']].map(([key,label])=><button role="tab" aria-selected={tab===key} className={tab===key?'tab-active':''} key={key} onClick={()=>setTab(key)}>{label}</button>)}</div><ErrorBanner error={error} retry={reload}/>{tab==='imports'&&<div className="admin-action-card surface-card"><div><span className="section-icon"><Sparkles/></span><h2>Seed synthetic data</h2><p>Run the backend’s synthetic seed job for development and evaluation.</p></div><button className="primary-button" onClick={seed}><Plus/>Run synthetic seed</button></div>}<section className="surface-card full-card"><div className="list-toolbar"><div><h2>{tab==='users'?'Staff directory':tab==='models'?'Model registry':tab==='imports'?'Import job history':'Audit event log'} <span className="count-badge">{rows.length}</span></h2><p>{tab==='users'?'Staff access is provisioned by administrators.':'Latest records returned by the service.'}</p></div>{tab==='audit'&&<label className="audit-search"><Search/><input aria-label="Search audit events" value={auditSearch} onChange={e=>setAuditSearch(e.target.value)} placeholder="Filter audit events"/></label>}{tab==='users'&&<button className="primary-button" onClick={()=>setShowCreate(true)}><Plus/>Add staff user</button>}{tab==='models'&&<button className="primary-button" onClick={()=>setShowCreate(true)}><Plus/>Register model</button>}</div><div className="table-wrap"><table><thead><tr>{(columns[tab]||[]).map(c=><th key={c}>{c.replaceAll('_',' ')}</th>)}{(tab==='users'||tab==='models')&&<th>Manage</th>}</tr></thead><tbody>{visibleRows.map((row:any,i:number)=><tr key={row.id||i}>{(columns[tab]||[]).map(c=><td key={c}>{c==='is_active'?<span className={`status-pill ${row[c]?'status-completed':'status-cancelled'}`}>{row[c]?'Active':'Inactive'}</span>:String(row[c]??'—')}</td>)}{tab==='users'&&<td><div className="admin-row-actions"><select aria-label={`Change role for ${row.email_normalized||row.email}`} value={row.role} onChange={e=>void updateUser(String(row.id), 'role',e.target.value)}>{['admin','clinician','care_team'].map(r=><option key={r}>{r}</option>)}</select><button className="small-action" onClick={()=>void updateUser(String(row.id),'status',!row.is_active)}>{row.is_active?'Deactivate':'Activate'}</button></div></td>}{tab==='models'&&<td><select aria-label={`Change lifecycle status for ${row.model_name||row.version}`} value={row.status||''} onChange={async e=>{try{await api(`/api/model-versions/${encodeURIComponent(String(row.id))}/status`,{method:'PATCH',body:JSON.stringify({status:e.target.value})});setRefresh(refresh+1);onToast('Model lifecycle updated.')}catch(err){onToast(err instanceof Error?err.message:'Unable to update model.')}}}><option value="" disabled>Change status…</option>{[row.status||'draft',...(modelTransitions[String(row.status||'draft')]||[])].filter((v,idx,arr)=>arr.indexOf(v)===idx).map(s=><option key={s} value={s}>{s}</option>)}</select></td>}</tr>)}</tbody></table>{loading&&<div className="table-loading"><div/><div/><div/></div>}{!loading&&!rows.length&&<EmptyState title="No records available" detail={error?'Records could not be loaded.':'The service has not returned records for this section.'} icon={tab==='audit'?ShieldCheck:Users}/>}</div></section>{showCreate&&<div className="modal-backdrop" onClick={()=>setShowCreate(false)}><section className="edit-modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title" onClick={e=>e.stopPropagation()}><div className="drawer-head"><div><div className="eyebrow">ADMIN CONSOLE</div><h2 id="admin-modal-title">{tab==='users'?'Add staff user':'Register model version'}</h2></div><button className="icon-button" aria-label="Close" onClick={()=>setShowCreate(false)}><X/></button></div>{tab==='users'?<form className="stack-form" onSubmit={createUser}><label>Full name<input required value={newUser.name} onChange={e=>setNewUser({...newUser,name:e.target.value})}/></label><label>Work email<input type="email" required value={newUser.email} onChange={e=>setNewUser({...newUser,email:e.target.value})}/></label><label>Temporary password<input type="password" required minLength={8} autoComplete="new-password" value={newUser.password} onChange={e=>setNewUser({...newUser,password:e.target.value})}/><small>Use a unique temporary password and share it securely.</small></label><label>Role<select value={newUser.role} onChange={e=>setNewUser({...newUser,role:e.target.value})}>{['admin','clinician','care_team'].map(r=><option key={r}>{r}</option>)}</select></label><button className="primary-button" disabled={busy}>{busy?'Creating…':'Create staff account'}</button></form>:<RegisterModel onSaved={()=>{setShowCreate(false);setRefresh(refresh+1);onToast('Model version registered.')}} onToast={onToast}/>}</section></div>}</>}
 function RegisterModel({onSaved,onToast}:{onSaved:()=>void;onToast:(v:string)=>void}){async function save(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);const notesVal=String(f.get('notes')||'').trim();try{await api('/api/model-versions',{method:'POST',body:JSON.stringify({model_name:f.get('model_name'),version:f.get('version'),status:f.get('status')||'draft',...(notesVal?{notes:notesVal}:{})})});onSaved()}catch(err){onToast(err instanceof Error?err.message:'Unable to register model.')}}return <form className="stack-form" onSubmit={save}><label>Model name<input name="model_name" defaultValue="readmission_model_calibrated" required/></label><label>Version<input name="version" placeholder="1.0.0" required/></label><label>Initial status<select name="status" defaultValue="draft"><option value="draft">draft</option><option value="active">active</option></select></label><label>Notes<textarea name="notes" rows={3} maxLength={500}/></label><button className="primary-button">Register model version</button></form>}
 function AccessDenied(){return <div className="access-denied surface-card"><span className="denied-icon"><ShieldCheck/></span><div className="eyebrow">RESTRICTED WORKSPACE</div><h1>You don’t have access to this view.</h1><p>Your current staff role does not include permission to open this section. Contact your organization administrator if you believe this is a mistake.</p><Link href="/" className="primary-button">Return to overview <ArrowRight/></Link></div>}
+
+function RepeatVisitAnalyticsPage(){
+ const [startDate,setStartDate]=useState('');
+ const [endDate,setEndDate]=useState('');
+ const [condition,setCondition]=useState('');
+ const [minVisits,setMinVisits]=useState('1');
+ const [windowDays,setWindowDays]=useState('30');
+ const [intStatus,setIntStatus]=useState('');
+ const qs=new URLSearchParams({min_visits:minVisits||'1',readmission_window_days:windowDays||'30',limit:'50'});
+ if(startDate)qs.set('start_date',startDate);
+ if(endDate)qs.set('end_date',endDate);
+ if(condition.trim())qs.set('condition',condition.trim());
+ if(intStatus)qs.set('intervention_status',intStatus);
+ const {data,loading,error,reload}=useApiData<Record<string,any>>(`/api/analytics/repeat-visit-overview?${qs.toString()}`);
+ const rows=asList<any>(data?.patients);
+ const freqDist=asList<any>(data?.visit_frequency_distribution);
+ const repConds=asList<any>(data?.repeated_conditions);
+ const gapBreak=asList<any>(data?.intervention_gap_breakdown);
+ const readmBuckets=asList<any>(data?.readmission_timeline_buckets);
+ const monthlyTrends=asList<any>(data?.visit_trends_by_month);
+
+ return <>
+  <PageHeading eyebrow="LONGITUDINAL ANALYTICS" title="Repeat-Visit Intelligence" description="Analyze multi-visit patient cohorts, recurring recorded conditions, care coordination timing gaps, and qualifying readmissions." action={<button className="secondary-button" onClick={reload}><Activity/>Refresh analytics</button>}/>
+  <div className="notice-callout"><ShieldCheck/><span>{data?.notice||'Synthetic-data analytics only. Predictions are excluded from actual readmission counts.'}</span></div>
+  <ErrorBanner error={error} retry={reload}/>
+
+  <section className="surface-card full-card" style={{marginBottom:'18px'}}>
+   <div className="filter-controls" style={{flexWrap:'wrap'}}>
+    <label>Start date<input type="date" className="filter-select" value={startDate} onChange={e=>setStartDate(e.target.value)}/></label>
+    <label>End date<input type="date" className="filter-select" value={endDate} onChange={e=>setEndDate(e.target.value)}/></label>
+    <label>Condition<input placeholder="Filter condition…" className="filter-select" value={condition} onChange={e=>setCondition(e.target.value)}/></label>
+    <label>Min visits<select className="filter-select" value={minVisits} onChange={e=>setMinVisits(e.target.value)}><option value="1">1+ visits</option><option value="2">2+ visits</option><option value="3">3+ visits</option></select></label>
+    <label>Readmission window<select className="filter-select" value={windowDays} onChange={e=>setWindowDays(e.target.value)}><option value="30">30 days</option><option value="14">14 days</option><option value="7">7 days</option></select></label>
+    <label>Intervention status<select className="filter-select" value={intStatus} onChange={e=>setIntStatus(e.target.value)}><option value="">All statuses</option><option value="pending">Pending</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="unreachable">Unreachable</option></select></label>
+   </div>
+  </section>
+
+  <div className="clinic-bento-grid">
+   <div className="clinic-num-card"><div className="clinic-num-top"><span className="clinic-num-index">COHORT</span></div><h3>{loading?'—':number(data?.patients_with_multiple_visits)} Repeat</h3><p>Patients with 2+ visits (of {loading?'—':number(data?.patients_with_visits)} with visits)</p></div>
+   <div className="clinic-num-card"><div className="clinic-num-top"><span className="clinic-num-index">VISITS</span></div><h3>{loading?'—':number(data?.total_subsequent_visits)} Subsequent</h3><p>{loading?'—':number(data?.total_visits_in_scope)} total visits in scope</p></div>
+   <div className="clinic-num-card"><div className="clinic-num-top"><span className="clinic-num-index">{windowDays}D READM</span></div><h3>{loading?'—':number(data?.confirmed_qualifying_readmissions)} Confirmed</h3><p>{loading?'—':number(data?.undetermined_encounters)} undetermined (missing dates)</p></div>
+   <div className="clinic-num-card"><div className="clinic-num-top"><span className="clinic-num-index">GAPS</span></div><h3>{loading?'—':number(data?.patients_with_pending_intervention_gaps)} Patients</h3><p>Pending interventions before subsequent visit</p></div>
+  </div>
+
+  <div className="overview-grid">
+   <section className="surface-card call-card">
+    <div className="section-heading"><div><div className="eyebrow">VISIT FREQUENCY</div><h2>Repeat-visit distribution</h2></div></div>
+    <div className="outcome-bars">{freqDist.map((f:any)=><OutcomeBar key={f.label} label={f.label} value={f.count} tint="blue"/>)}</div>
+    <div className="section-heading" style={{marginTop:'20px'}}><div><div className="eyebrow">READMISSION TIMELINE</div><h2>Days from prior discharge</h2></div></div>
+    <div className="outcome-bars">{readmBuckets.map((b:any)=><OutcomeBar key={b.bucket} label={b.bucket} value={b.count} tint="amber"/>)}</div>
+   </section>
+
+   <section className="surface-card actions-card">
+    <div className="section-heading"><div><div className="eyebrow">CONDITIONS &amp; GAPS</div><h2>Recurring recorded conditions</h2></div></div>
+    {repConds.length?<div className="outcome-bars">{repConds.map((c:any)=><OutcomeBar key={c.condition} label={c.condition} value={c.visit_count} tint="green"/>)}</div>:<EmptyState title="No repeated conditions" detail="No recurring disease_type values in this filter." icon={HeartPulse}/>}
+    <div className="section-heading" style={{marginTop:'20px'}}><div><div className="eyebrow">INTERVENTION GAPS</div><h2>Coordination timing breakdown</h2></div></div>
+    <div className="outcome-bars">{gapBreak.map((g:any)=><OutcomeBar key={g.category} label={String(g.category).replaceAll('_',' ')} value={g.count} tint="amber"/>)}</div>
+   </section>
+  </div>
+
+  {monthlyTrends.length>0&&<section className="surface-card full-card" style={{marginTop:'18px'}}>
+   <div className="section-heading"><div><div className="eyebrow">VISIT TRENDS</div><h2>Monthly visit volume</h2></div></div>
+   <div className="histogram" style={{height:'140px'}}>{monthlyTrends.slice(-12).map((m:any)=><div className="histogram-col" key={m.month}><span>{m.visit_count}</span><i style={{height:`${Math.min(100,Math.max(12,m.visit_count*15))}%`}}/><small>{m.month}</small></div>)}</div>
+  </section>}
+
+  <section className="surface-card full-card" style={{marginTop:'18px'}}>
+   <div className="section-heading"><div><div className="eyebrow">PATIENT DRILL-DOWN</div><h2>Patients matching filter <span className="count-badge">{loading?'…':data?.total_matching_patients??rows.length}</span></h2><p>Click any patient to open their Patient 360° &amp; Repeat-Visit Intelligence profile.</p></div></div>
+   {rows.length?<div className="table-wrap" style={{marginTop:'12px'}}><table><thead><tr><th>Patient</th><th>Total visits</th><th>Subsequent</th><th>{windowDays}d readmissions</th><th>Top condition</th><th>Pending gaps</th><th>Latest risk</th><th>Action</th></tr></thead><tbody>{rows.map((r:any)=><tr key={r.patient_id}><td><Link className="patient-link" href={`/patients/${encodeURIComponent(r.patient_id)}`}>{r.patient_name||r.patient_id}</Link><small className="table-sub">{r.patient_id}</small></td><td><b>{r.total_visits}</b></td><td>{r.subsequent_visits}</td><td>{r.qualifying_readmissions}</td><td>{r.most_common_condition||'—'}</td><td>{r.pending_before_subsequent_visit}</td><td><RiskMeter value={r.latest_risk_probability}/></td><td><Link className="small-action" href={`/patients/${encodeURIComponent(r.patient_id)}`}>Open 360°</Link></td></tr>)}</tbody></table></div>:<EmptyState title="No patients match the selected filters" detail="Adjust date range, condition, or minimum visit count." icon={Users}/>}
+  </section>
+ </>;
+}

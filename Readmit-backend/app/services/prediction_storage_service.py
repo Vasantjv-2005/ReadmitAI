@@ -13,6 +13,7 @@ def save_prediction_result(
     patient_name: str | None = None,
     disease_type: str | None = None,
     patient_id: str | None = None,
+    visit_id: str | None = None,
 ) -> str:
     """
     Save a prediction result without storing the submitted input fields.
@@ -31,6 +32,7 @@ def save_prediction_result(
         patient_name=patient_name,
         disease_type=disease_type,
         patient_id=patient_id,
+        visit_id=visit_id,
     )
     log_audit_event(
         event_type="prediction_saved",

@@ -9,6 +9,11 @@ class PredictionRequest(BaseModel):
         max_length=64,
         description="Optional synthetic patient_id to link this prediction in MongoDB.",
     )
+    visit_id: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Optional synthetic visit_id to associate this prediction with a specific hospital visit.",
+    )
     patient_name: str | None = Field(
         default=None,
         max_length=100,

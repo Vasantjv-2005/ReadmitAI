@@ -23,6 +23,11 @@ from app.repositories.patient_repository import (
 )
 from app.repositories.prediction_feedback_repository import list_prediction_feedback
 from app.repositories.prediction_repository import list_predictions_for_patient
+from app.repositories.visit_repository import (
+    get_visit_by_id,
+    get_visit_stats_for_patients,
+    list_visits_for_patient,
+)
 from app.schemas.auth import UserResponse
 from app.schemas.patient import (
     Patient360Response,
@@ -36,6 +41,12 @@ from app.schemas.patient import (
     PatientUpdateRequest,
     RiskOverview,
     TimelineEvent,
+    VisitOverview,
+)
+from app.services.visit_service import (
+    _customer_label,
+    _customer_type,
+    get_patient_visits,
 )
 from app.services.prediction_service import (
     MODEL_NAME,
@@ -192,17 +203,34 @@ def list_patients(
         except Exception:
             pass
 
+    # Batch-fetch visit stats from patient_visits
+    visit_stats = get_visit_stats_for_patients(patient_ids)
+
     enriched: list[PatientRecord] = []
     for doc in docs:
         prob = latest_by_patient.get(doc["patient_id"])
         tier = _classify_risk(prob)
         if risk_tier and tier != risk_tier:
             continue
+        vstat = visit_stats.get(doc["patient_id"], {})
+        vcount = int(vstat.get("visit_count", doc.get("visit_count", 0) or 0))
+        clean_doc = {
+            k: v
+            for k, v in doc.items()
+            if k not in {"visit_count", "customer_type", "last_visit_date", "current_admission_status"}
+        }
         enriched.append(
             PatientRecord(
-                **doc,
+                **clean_doc,
                 latest_probability=prob,
                 risk_tier=tier,
+                visit_count=vcount,
+                customer_type=_customer_type(vcount),
+                last_visit_date=vstat.get("latest_visit_date") or doc.get("last_visit_date"),
+                current_admission_status=(
+                    vstat.get("current_admission_status")
+                    or doc.get("current_admission_status")
+                ),
             )
         )
 
@@ -222,8 +250,9 @@ def list_patients(
 def score_and_save_patient_prediction(
     patient_id: str,
     actor_id: str,
+    visit_id: str | None = None,
 ) -> PatientPredictionItem:
-    """Run the calibrated model for an existing patient_record and link the prediction."""
+    """Run the calibrated model for an existing patient_record (and optional visit) and link the prediction."""
     patient = get_patient_record(patient_id)
     if patient is None:
         raise HTTPException(
@@ -231,14 +260,31 @@ def score_and_save_patient_prediction(
             detail="Patient record not found.",
         )
 
-    df = pd.DataFrame([{k: patient[k] for k in MODEL_FEATURES}])
+    visit = None
+    if visit_id:
+        visit = get_visit_by_id(visit_id)
+        if visit is None or visit.get("patient_id") != patient_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Visit record not found for this patient.",
+            )
+
+    features = {k: patient[k] for k in MODEL_FEATURES}
+    if visit is not None:
+        if visit.get("length_of_stay_days") is not None:
+            features["length_of_stay_days"] = int(visit["length_of_stay_days"])
+        if visit.get("discharge_disposition"):
+            features["discharge_disposition"] = visit["discharge_disposition"]
+
+    df = pd.DataFrame([features])
     probability = float(load_model().predict_proba(df)[0, 1])
 
     pred_id = save_prediction_result(
         probability=probability,
         patient_name=patient.get("patient_name"),
-        disease_type=patient.get("disease_type"),
+        disease_type=(visit.get("disease_type") if visit else None) or patient.get("disease_type"),
         patient_id=patient_id,
+        visit_id=visit_id,
     )
     preds = list_predictions_for_patient(patient_id, limit=1)
     if preds:
@@ -246,6 +292,7 @@ def score_and_save_patient_prediction(
         return PatientPredictionItem(
             id=doc["id"],
             patient_id=doc.get("patient_id"),
+            visit_id=doc.get("visit_id"),
             patient_name=doc.get("patient_name"),
             disease_type=doc.get("disease_type"),
             probability=float(doc["probability"]),
@@ -258,8 +305,9 @@ def score_and_save_patient_prediction(
     return PatientPredictionItem(
         id=pred_id,
         patient_id=patient_id,
+        visit_id=visit_id,
         patient_name=patient.get("patient_name"),
-        disease_type=patient.get("disease_type"),
+        disease_type=(visit.get("disease_type") if visit else None) or patient.get("disease_type"),
         probability=probability,
         risk_tier=_classify_risk(probability),
         model_name=MODEL_NAME,
@@ -364,6 +412,30 @@ def get_patient_timeline(patient_id: str) -> list[TimelineEvent]:
                 )
             )
 
+    for v in list_visits_for_patient(patient_id, order="desc", limit=100):
+        readm_tag = " · 30-day readmission" if v.get("is_30d_readmission") else ""
+        dept = f"{v['department']} · " if v.get("department") else ""
+        events.append(
+            TimelineEvent(
+                event_type="visit_recorded",
+                title=f"Hospital Visit #{v['visit_number']} ({v['admission_status']})",
+                description=f"{dept}{v['reason_for_visit']}{readm_tag}",
+                timestamp=f"{v['visit_date']}T08:00:00+00:00",
+                source_collection="patient_visits",
+            )
+        )
+        if v.get("discharge_date") and v.get("admission_status") == "discharged":
+            disp = (v.get("discharge_disposition") or "home").replace("_", " ")
+            events.append(
+                TimelineEvent(
+                    event_type="visit_discharged",
+                    title=f"Visit #{v['visit_number']} discharged",
+                    description=f"Disposition: {disp}",
+                    timestamp=f"{v['discharge_date']}T16:00:00+00:00",
+                    source_collection="patient_visits",
+                )
+            )
+
     for note in list_patient_notes(patient_id, limit=100):
         events.append(
             TimelineEvent(
@@ -393,6 +465,7 @@ def get_patient_360_profile(patient_id: str) -> Patient360Response:
         PatientPredictionItem(
             id=p["id"],
             patient_id=p.get("patient_id"),
+            visit_id=p.get("visit_id"),
             patient_name=p.get("patient_name"),
             disease_type=p.get("disease_type"),
             probability=float(p["probability"]),
@@ -433,16 +506,37 @@ def get_patient_360_profile(patient_id: str) -> Patient360Response:
         _, all_fb = list_prediction_feedback(limit=200)
         feedback = [fb for fb in all_fb if fb.get("prediction_id") in pred_ids]
 
+    visits_resp = get_patient_visits(patient_id, order="desc")
+    visit_summary = VisitOverview(
+        total_visits=visits_resp.total_visits,
+        customer_type=visits_resp.customer_type,
+        customer_label=_customer_label(visits_resp.total_visits),
+        latest_visit_date=visits_resp.latest_visit_date,
+        current_admission_status=visits_resp.current_admission_status,
+        readmission_30d_count=visits_resp.readmission_30d_count,
+    )
+
     notes = [PatientNoteResponse(**n) for n in list_patient_notes(patient_id, limit=100)]
     timeline = get_patient_timeline(patient_id)
+    clean_patient = {
+        k: v
+        for k, v in patient.items()
+        if k not in {"visit_count", "customer_type", "last_visit_date", "current_admission_status"}
+    }
 
     return Patient360Response(
         patient=PatientRecord(
-            **patient,
+            **clean_patient,
             latest_probability=latest_prob,
             risk_tier=_classify_risk(latest_prob),
+            visit_count=visits_resp.total_visits,
+            customer_type=visits_resp.customer_type,
+            last_visit_date=visits_resp.latest_visit_date,
+            current_admission_status=visits_resp.current_admission_status,
         ),
         risk_overview=risk_overview,
+        visit_summary=visit_summary,
+        visits=visits_resp.items,
         interventions=interventions,
         feedback=feedback,
         notes=notes,

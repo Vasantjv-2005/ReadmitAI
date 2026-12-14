@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Header, Query, status
 
 from app.api.deps import require_roles
 from app.repositories.intervention_repository import get_intervention_history
@@ -17,6 +17,12 @@ from app.schemas.patient import (
     PatientUpdateRequest,
     TimelineEvent,
 )
+from app.schemas.visit import (
+    PatientVisitCountResponse,
+    PatientVisitCreateRequest,
+    PatientVisitListResponse,
+    PatientVisitResponse,
+)
 from app.services.patient_360_service import (
     add_patient_note,
     create_patient,
@@ -26,6 +32,11 @@ from app.services.patient_360_service import (
     list_patients,
     score_and_save_patient_prediction,
     update_patient,
+)
+from app.services.visit_service import (
+    get_patient_visit_count,
+    get_patient_visits,
+    record_patient_visit,
 )
 
 router = APIRouter(prefix="/patients", tags=["Patients & Patient 360°"])
@@ -89,9 +100,50 @@ def get_patient_predictions_endpoint(
 )
 def score_patient_endpoint(
     patient_id: str,
+    visit_id: str | None = Query(default=None, max_length=64),
     current_user: UserResponse = Depends(require_roles("admin", "clinician")),
 ) -> PatientPredictionItem:
-    return score_and_save_patient_prediction(patient_id, actor_id=current_user.id)
+    return score_and_save_patient_prediction(
+        patient_id,
+        actor_id=current_user.id,
+        visit_id=visit_id,
+    )
+
+
+@router.post(
+    "/{patient_id}/visits",
+    response_model=PatientVisitResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_patient_visit_endpoint(
+    patient_id: str,
+    payload: PatientVisitCreateRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    current_user: UserResponse = Depends(require_roles("admin", "clinician")),
+) -> PatientVisitResponse:
+    return record_patient_visit(
+        patient_id,
+        payload,
+        actor_id=current_user.id,
+        idempotency_key=idempotency_key,
+    )
+
+
+@router.get("/{patient_id}/visits", response_model=PatientVisitListResponse)
+def list_patient_visits_endpoint(
+    patient_id: str,
+    order: str = Query(default="desc", pattern="^(asc|desc)$"),
+    _: UserResponse = Depends(require_roles("admin", "clinician", "care_team")),
+) -> PatientVisitListResponse:
+    return get_patient_visits(patient_id, order=order)
+
+
+@router.get("/{patient_id}/visits/count", response_model=PatientVisitCountResponse)
+def get_patient_visit_count_endpoint(
+    patient_id: str,
+    _: UserResponse = Depends(require_roles("admin", "clinician", "care_team")),
+) -> PatientVisitCountResponse:
+    return get_patient_visit_count(patient_id)
 
 
 @router.get("/{patient_id}/interventions")

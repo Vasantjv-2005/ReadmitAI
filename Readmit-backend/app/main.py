@@ -17,7 +17,11 @@ from app.api.routes.patients import router as patients_router
 from app.api.routes.prediction_feedback import router as prediction_feedback_router
 from app.api.routes.predictions import router as predictions_router
 from app.api.routes.prioritization import router as prioritization_router
+from app.api.routes.repeat_visit_intelligence import (
+    router as repeat_visit_intelligence_router,
+)
 from app.api.routes.reports import router as reports_router
+from app.api.routes.visits import router as visits_router
 from app.core.config import settings
 from app.repositories.audit_repository import log_audit_event
 
@@ -76,3 +80,5 @@ app.include_router(model_versions_router, prefix=settings.api_prefix)
 app.include_router(prediction_feedback_router, prefix=settings.api_prefix)
 app.include_router(data_import_jobs_router, prefix=settings.api_prefix)
 app.include_router(patients_router, prefix=settings.api_prefix)
+app.include_router(visits_router, prefix=settings.api_prefix)
+app.include_router(repeat_visit_intelligence_router, prefix=settings.api_prefix)

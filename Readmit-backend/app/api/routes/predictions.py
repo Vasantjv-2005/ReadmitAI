@@ -97,6 +97,7 @@ def predict(
             patient_name=payload.patient_name,
             disease_type=payload.disease_type,
             patient_id=resolved_patient_id,
+            visit_id=payload.visit_id,
         )
     except Exception as exc:
         raise HTTPException(
