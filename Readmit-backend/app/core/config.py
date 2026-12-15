@@ -44,6 +44,16 @@ class Settings(BaseSettings):
     cookie_samesite: str = "lax"
     login_rate_limit_attempts: int = 5
     login_rate_limit_window_seconds: int = 300
+    care_gap_scheduler_enabled: bool = True
+    care_gap_scheduler_interval_seconds: int = 300
+    care_gap_approaching_days: int = 2
+
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
+    razorpay_mode: str = "test"
+    razorpay_payment_page_url: str = "https://razorpay.me/@jvasant"
+    frontend_base_url: str = "http://localhost:3000"
 
     @field_validator("jwt_secret_key")
     @classmethod

@@ -424,7 +424,35 @@ def test_users_index_and_full_auth_rbac_e2e():
         assert staff_pw not in serialized_events
         assert admin_token not in serialized_events
 
-        # 9. Self-registration (/api/auth/register) stores user in MongoDB and authenticates
+        # 9. Self-registration (/api/auth/register) requires hospital_name and official email for clinician
+        assert (
+            _request(
+                f"{base_url}/api/auth/register",
+                method="POST",
+                body={
+                    "name": "Missing Hospital",
+                    "email": f"no_hosp_{suffix}@synthetic.local",
+                    "password": staff_pw,
+                    "role": "clinician",
+                },
+            )[0]
+            == 422
+        )
+        assert (
+            _request(
+                f"{base_url}/api/auth/register",
+                method="POST",
+                body={
+                    "name": "Personal Gmail",
+                    "email": f"personal_{suffix}@gmail.com",
+                    "password": staff_pw,
+                    "role": "clinician",
+                    "hospital_name": "City Clinic",
+                },
+            )[0]
+            == 422
+        )
+
         reg_email = f"auth_test_reg_{suffix}@synthetic.local"
         reg_jar = http.cookiejar.CookieJar()
         reg_opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(reg_jar))
@@ -436,13 +464,40 @@ def test_users_index_and_full_auth_rbac_e2e():
                 "email": reg_email,
                 "password": staff_pw,
                 "role": "clinician",
+                "hospital_name": "Synthetic Heart Clinic",
             },
             opener=reg_opener,
         )
         assert reg_code == 201
         created_user_ids.append(reg_data["user"]["id"])
         assert reg_data["user"]["email_normalized"] == reg_email
+        assert reg_data["user"]["hospital_name"] == "Synthetic Heart Clinic"
         assert _request(f"{base_url}/api/auth/me", opener=reg_opener)[0] == 200
+        # Login requires matching hospital_name
+        assert (
+            _request(
+                f"{base_url}/api/auth/login",
+                method="POST",
+                body={
+                    "email": reg_email,
+                    "password": staff_pw,
+                    "hospital_name": "Wrong Clinic",
+                },
+            )[0]
+            == 401
+        )
+        assert (
+            _request(
+                f"{base_url}/api/auth/login",
+                method="POST",
+                body={
+                    "email": reg_email,
+                    "password": staff_pw,
+                    "hospital_name": "synthetic heart clinic",
+                },
+            )[0]
+            == 200
+        )
         assert (
             _request(
                 f"{base_url}/api/auth/register",
@@ -452,6 +507,7 @@ def test_users_index_and_full_auth_rbac_e2e():
                     "email": reg_email,
                     "password": staff_pw,
                     "role": "clinician",
+                    "hospital_name": "Synthetic Heart Clinic",
                 },
             )[0]
             == 409

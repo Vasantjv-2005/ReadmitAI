@@ -8,9 +8,21 @@ from app.schemas.visit import PatientVisitResponse
 PatientStatus = Literal["active", "discharged", "follow_up", "inactive"]
 
 
+def _validate_photo_value(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    if not stripped:
+        return None
+    if stripped.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/jpg;base64,", "data:image/webp;base64,", "data:image/gif;base64,", "http://", "https://")):
+        return stripped
+    raise ValueError("patient_photo must be a valid image data URL or HTTP(S) URL.")
+
+
 class PatientRecord(BaseModel):
     patient_id: str = Field(min_length=1)
     patient_name: str | None = Field(default=None, max_length=100)
+    patient_photo: str | None = Field(default=None, max_length=2_000_000)
     disease_type: str | None = Field(default=None, max_length=100)
     status: PatientStatus = "discharged"
     discharge_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
@@ -45,6 +57,7 @@ class PatientRecord(BaseModel):
 class PatientCreateRequest(BaseModel):
     patient_name: str = Field(min_length=2, max_length=100)
     patient_id: str | None = Field(default=None, min_length=3, max_length=40)
+    patient_photo: str | None = Field(default=None, max_length=2_000_000)
     disease_type: str | None = Field(default=None, max_length=100)
     status: PatientStatus = "discharged"
     discharge_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
@@ -74,9 +87,15 @@ class PatientCreateRequest(BaseModel):
             raise ValueError("patient_name must be at least 2 characters.")
         return stripped
 
+    @field_validator("patient_photo")
+    @classmethod
+    def validate_patient_photo(cls, value: str | None) -> str | None:
+        return _validate_photo_value(value)
+
 
 class PatientUpdateRequest(BaseModel):
     patient_name: str | None = Field(default=None, min_length=2, max_length=100)
+    patient_photo: str | None = Field(default=None, max_length=2_000_000)
     disease_type: str | None = Field(default=None, max_length=100)
     status: PatientStatus | None = None
     follow_up_scheduled: int | None = Field(default=None, ge=0, le=1)
@@ -98,6 +117,11 @@ class PatientUpdateRequest(BaseModel):
         if len(stripped) < 2:
             raise ValueError("patient_name must be at least 2 characters.")
         return stripped
+
+    @field_validator("patient_photo")
+    @classmethod
+    def validate_optional_photo(cls, value: str | None) -> str | None:
+        return _validate_photo_value(value)
 
 
 class PatientRecordListResponse(BaseModel):

@@ -430,6 +430,7 @@ def test_concurrent_activation_historical_traceability_and_import_failures(monke
         assert get_active_model_version(model_name) is not None
 
         # 2. Failed synthetic seed job records 'failed' and never stays 'running'
+        before_count = count_patient_records()
         monkeypatch.setattr(
             data_import_job_service,
             "seed_patient_records_from_csv",
@@ -445,7 +446,7 @@ def test_concurrent_activation_historical_traceability_and_import_failures(monke
         assert "Dataset validation failed" in (failed_job.error_summary or "")
 
         # 3. Patient records count remains unchanged
-        assert count_patient_records() == 25000
+        assert count_patient_records() == before_count
     finally:
         for jid in created_jobs:
             delete_data_import_job(jid)

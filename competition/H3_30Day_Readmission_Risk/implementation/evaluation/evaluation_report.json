@@ -1,0 +1,325 @@
+{
+  "model_version": "h3-v1.0.0",
+  "selected_model": {
+    "model_key": "logistic_regression__sigmoid",
+    "model_name": "logistic_regression",
+    "calibration": "sigmoid",
+    "train_seconds": 1.2,
+    "primary_score": 0.532466,
+    "auc_pr": 0.373413,
+    "recall_at_50": 0.482308,
+    "ece_10bin": 0.004911,
+    "calibration_component": 0.950886,
+    "auc_roc": 0.782214,
+    "brier": 0.100516
+  },
+  "comparison": [
+    {
+      "model_key": "logistic_regression__sigmoid",
+      "model_name": "logistic_regression",
+      "calibration": "sigmoid",
+      "train_seconds": 1.2,
+      "primary_score": 0.532466,
+      "auc_pr": 0.373413,
+      "recall_at_50": 0.482308,
+      "ece_10bin": 0.004911,
+      "calibration_component": 0.950886,
+      "auc_roc": 0.782214,
+      "brier": 0.100516
+    },
+    {
+      "model_key": "xgboost__sigmoid",
+      "model_name": "xgboost",
+      "calibration": "sigmoid",
+      "train_seconds": 10.23,
+      "primary_score": 0.531251,
+      "auc_pr": 0.366604,
+      "recall_at_50": 0.483583,
+      "ece_10bin": 0.004412,
+      "calibration_component": 0.955883,
+      "auc_roc": 0.779985,
+      "brier": 0.10101
+    },
+    {
+      "model_key": "xgboost__raw",
+      "model_name": "xgboost",
+      "calibration": "raw",
+      "train_seconds": 10.23,
+      "primary_score": 0.530687,
+      "auc_pr": 0.366925,
+      "recall_at_50": 0.483514,
+      "ece_10bin": 0.004744,
+      "calibration_component": 0.952559,
+      "auc_roc": 0.780071,
+      "brier": 0.101006
+    },
+    {
+      "model_key": "logistic_regression__raw",
+      "model_name": "logistic_regression",
+      "calibration": "raw",
+      "train_seconds": 1.2,
+      "primary_score": 0.529663,
+      "auc_pr": 0.373645,
+      "recall_at_50": 0.482379,
+      "ece_10bin": 0.006373,
+      "calibration_component": 0.936266,
+      "auc_roc": 0.7823,
+      "brier": 0.100511
+    },
+    {
+      "model_key": "logistic_regression__isotonic",
+      "model_name": "logistic_regression",
+      "calibration": "isotonic",
+      "train_seconds": 1.2,
+      "primary_score": 0.526779,
+      "auc_pr": 0.366377,
+      "recall_at_50": 0.478199,
+      "ece_10bin": 0.005526,
+      "calibration_component": 0.944741,
+      "auc_roc": 0.779385,
+      "brier": 0.100755
+    },
+    {
+      "model_key": "xgboost__isotonic",
+      "model_name": "xgboost",
+      "calibration": "isotonic",
+      "train_seconds": 10.23,
+      "primary_score": 0.526669,
+      "auc_pr": 0.358487,
+      "recall_at_50": 0.477745,
+      "ece_10bin": 0.003912,
+      "calibration_component": 0.960883,
+      "auc_roc": 0.777453,
+      "brier": 0.101172
+    },
+    {
+      "model_key": "random_forest__sigmoid",
+      "model_name": "random_forest",
+      "calibration": "sigmoid",
+      "train_seconds": 4.73,
+      "primary_score": 0.523164,
+      "auc_pr": 0.360888,
+      "recall_at_50": 0.473702,
+      "ece_10bin": 0.005336,
+      "calibration_component": 0.946642,
+      "auc_roc": 0.776668,
+      "brier": 0.101561
+    },
+    {
+      "model_key": "random_forest__isotonic",
+      "model_name": "random_forest",
+      "calibration": "isotonic",
+      "train_seconds": 4.73,
+      "primary_score": 0.518492,
+      "auc_pr": 0.352012,
+      "recall_at_50": 0.471425,
+      "ece_10bin": 0.005441,
+      "calibration_component": 0.945587,
+      "auc_roc": 0.77433,
+      "brier": 0.10171
+    },
+    {
+      "model_key": "hist_gradient_boosting__isotonic",
+      "model_name": "hist_gradient_boosting",
+      "calibration": "isotonic",
+      "train_seconds": 4.91,
+      "primary_score": 0.516516,
+      "auc_pr": 0.343451,
+      "recall_at_50": 0.466662,
+      "ece_10bin": 0.003764,
+      "calibration_component": 0.962356,
+      "auc_roc": 0.773155,
+      "brier": 0.102134
+    },
+    {
+      "model_key": "hist_gradient_boosting__raw",
+      "model_name": "hist_gradient_boosting",
+      "calibration": "raw",
+      "train_seconds": 4.91,
+      "primary_score": 0.511355,
+      "auc_pr": 0.352469,
+      "recall_at_50": 0.463269,
+      "ece_10bin": 0.00747,
+      "calibration_component": 0.925301,
+      "auc_roc": 0.775841,
+      "brier": 0.101916
+    },
+    {
+      "model_key": "hist_gradient_boosting__sigmoid",
+      "model_name": "hist_gradient_boosting",
+      "calibration": "sigmoid",
+      "train_seconds": 4.91,
+      "primary_score": 0.510543,
+      "auc_pr": 0.351766,
+      "recall_at_50": 0.464575,
+      "ece_10bin": 0.007997,
+      "calibration_component": 0.920033,
+      "auc_roc": 0.775673,
+      "brier": 0.101958
+    },
+    {
+      "model_key": "random_forest__raw",
+      "model_name": "random_forest",
+      "calibration": "raw",
+      "train_seconds": 4.73,
+      "primary_score": 0.505648,
+      "auc_pr": 0.361025,
+      "recall_at_50": 0.474011,
+      "ece_10bin": 0.014183,
+      "calibration_component": 0.858169,
+      "auc_roc": 0.776721,
+      "brier": 0.101991
+    }
+  ],
+  "temporal_validation": {
+    "cutoff_date": "2025-02-01",
+    "train_rows": 15510,
+    "val_rows": 2949,
+    "primary_score": 0.548812,
+    "auc_pr": 0.288028,
+    "recall_at_50": 0.64789,
+    "ece_10bin": 0.012778
+  },
+  "full_oof_eval": {
+    "primary_score": 0.532466,
+    "auc_pr": 0.373413,
+    "recall_at_50_weekly_mean": 0.482308,
+    "ece_10bin": 0.004911,
+    "calibration_component": 0.950886,
+    "auc_roc_informational": 0.782214,
+    "brier_informational": 0.100516,
+    "subgroups": {
+      "age_band": {
+        "<40": {
+          "n": 7972,
+          "n_unplanned": 451,
+          "observed_rate": 0.0566,
+          "mean_predicted": 0.0585,
+          "auc_pr": 0.241,
+          "auc_roc": 0.7888,
+          "recall_at_50_pooled": 0.2239,
+          "share_of_call_list": 0.0854,
+          "ece": 0.0062
+        },
+        "40-59": {
+          "n": 4861,
+          "n_unplanned": 696,
+          "observed_rate": 0.1432,
+          "mean_predicted": 0.1469,
+          "auc_pr": 0.3316,
+          "auc_roc": 0.7156,
+          "recall_at_50_pooled": 0.3865,
+          "share_of_call_list": 0.2284,
+          "ece": 0.0142
+        },
+        "60-74": {
+          "n": 4114,
+          "n_unplanned": 764,
+          "observed_rate": 0.1857,
+          "mean_predicted": 0.1813,
+          "auc_pr": 0.3586,
+          "auc_roc": 0.6927,
+          "recall_at_50_pooled": 0.4738,
+          "share_of_call_list": 0.293,
+          "ece": 0.0132
+        },
+        "75+": {
+          "n": 3097,
+          "n_unplanned": 797,
+          "observed_rate": 0.2573,
+          "mean_predicted": 0.2523,
+          "auc_pr": 0.472,
+          "auc_roc": 0.7212,
+          "recall_at_50_pooled": 0.7039,
+          "share_of_call_list": 0.3932,
+          "ece": 0.0157
+        }
+      },
+      "sex": {
+        "F": {
+          "n": 11825,
+          "n_unplanned": 1232,
+          "observed_rate": 0.1042,
+          "mean_predicted": 0.105,
+          "auc_pr": 0.3544,
+          "auc_roc": 0.8094,
+          "recall_at_50_pooled": 0.4318,
+          "share_of_call_list": 0.4189,
+          "ece": 0.0058
+        },
+        "M": {
+          "n": 8219,
+          "n_unplanned": 1476,
+          "observed_rate": 0.1796,
+          "mean_predicted": 0.1784,
+          "auc_pr": 0.3875,
+          "auc_roc": 0.7262,
+          "recall_at_50_pooled": 0.5156,
+          "share_of_call_list": 0.5811,
+          "ece": 0.0112
+        }
+      },
+      "payer_type": {
+        "CGHS/ESIS": {
+          "n": 691,
+          "n_unplanned": 81,
+          "observed_rate": 0.1172,
+          "mean_predicted": 0.1181,
+          "auc_pr": 0.3867,
+          "auc_roc": 0.8348,
+          "recall_at_50_pooled": 0.4321,
+          "share_of_call_list": 0.0251,
+          "ece": 0.0204
+        },
+        "Employer/Corporate": {
+          "n": 821,
+          "n_unplanned": 64,
+          "observed_rate": 0.078,
+          "mean_predicted": 0.0786,
+          "auc_pr": 0.2323,
+          "auc_roc": 0.7989,
+          "recall_at_50_pooled": 0.2188,
+          "share_of_call_list": 0.0116,
+          "ece": 0.0163
+        },
+        "PM-JAY (Ayushman Bharat)": {
+          "n": 8961,
+          "n_unplanned": 1251,
+          "observed_rate": 0.1396,
+          "mean_predicted": 0.1395,
+          "auc_pr": 0.3918,
+          "auc_roc": 0.7799,
+          "recall_at_50_pooled": 0.478,
+          "share_of_call_list": 0.4586,
+          "ece": 0.0063
+        },
+        "Private insurance": {
+          "n": 932,
+          "n_unplanned": 99,
+          "observed_rate": 0.1062,
+          "mean_predicted": 0.1068,
+          "auc_pr": 0.3988,
+          "auc_roc": 0.8024,
+          "recall_at_50_pooled": 0.3737,
+          "share_of_call_list": 0.0289,
+          "ece": 0.0129
+        },
+        "Self-pay": {
+          "n": 8639,
+          "n_unplanned": 1213,
+          "observed_rate": 0.1404,
+          "mean_predicted": 0.1403,
+          "auc_pr": 0.3628,
+          "auc_roc": 0.7749,
+          "recall_at_50_pooled": 0.5021,
+          "share_of_call_list": 0.4757,
+          "ece": 0.0058
+        }
+      }
+    }
+  },
+  "n_features": 119,
+  "artifact_path": "F:\\Vasant\\Readmit-AI\\competition\\H3_30Day_Readmission_Risk\\implementation\\models\\artifacts\\h3_best_model.joblib",
+  "submission_path": "F:\\Vasant\\Readmit-AI\\competition\\H3_30Day_Readmission_Risk\\implementation\\submission\\H3_predictions.csv",
+  "trained_at": "2026-12-15T16:55:20.352478+00:00"
+}

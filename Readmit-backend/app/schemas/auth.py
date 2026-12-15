@@ -1,21 +1,58 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.security import normalize_email
 
-StaffRole = Literal["admin", "clinician", "care_team"]
+StaffRole = Literal["admin", "clinician", "care_team", "pharmacist"]
+
+PERSONAL_EMAIL_DOMAINS = {
+    "gmail.com",
+    "googlemail.com",
+    "yahoo.com",
+    "yahoo.co.in",
+    "hotmail.com",
+    "outlook.com",
+    "live.com",
+    "msn.com",
+    "icloud.com",
+    "me.com",
+    "aol.com",
+    "protonmail.com",
+    "proton.me",
+    "rediffmail.com",
+}
+
+
+def is_personal_email(email: str) -> bool:
+    parts = email.strip().lower().rsplit("@", 1)
+    if len(parts) != 2:
+        return False
+    return parts[1] in PERSONAL_EMAIL_DOMAINS
+
+
+def _strip_optional(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    return stripped or None
 
 
 class LoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=256)
+    hospital_name: str | None = Field(default=None, max_length=160)
 
     @field_validator("email")
     @classmethod
     def validate_email(cls, value: str) -> str:
         return normalize_email(value)
+
+    @field_validator("hospital_name")
+    @classmethod
+    def strip_hospital(cls, value: str | None) -> str | None:
+        return _strip_optional(value)
 
 
 class UserCreateRequest(BaseModel):
@@ -23,6 +60,7 @@ class UserCreateRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=8, max_length=256)
     role: StaffRole
+    hospital_name: str | None = Field(default=None, max_length=160)
     is_active: bool = True
 
     @field_validator("name")
@@ -38,12 +76,18 @@ class UserCreateRequest(BaseModel):
     def validate_email(cls, value: str) -> str:
         return normalize_email(value)
 
+    @field_validator("hospital_name")
+    @classmethod
+    def strip_hospital(cls, value: str | None) -> str | None:
+        return _strip_optional(value)
+
 
 class RegisterRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=8, max_length=256)
     role: StaffRole = "clinician"
+    hospital_name: str | None = Field(default=None, max_length=160)
 
     @field_validator("name")
     @classmethod
@@ -57,6 +101,25 @@ class RegisterRequest(BaseModel):
     @classmethod
     def validate_email(cls, value: str) -> str:
         return normalize_email(value)
+
+    @field_validator("hospital_name")
+    @classmethod
+    def strip_hospital(cls, value: str | None) -> str | None:
+        return _strip_optional(value)
+
+    @model_validator(mode="after")
+    def validate_clinician_requirements(self) -> "RegisterRequest":
+        if self.role == "clinician":
+            if not self.hospital_name or len(self.hospital_name) < 2:
+                raise ValueError(
+                    "Hospital or clinic name is required for Clinician accounts."
+                )
+            if is_personal_email(self.email):
+                raise ValueError(
+                    "Personal email addresses (such as @gmail.com, @yahoo.com, @hotmail.com, @outlook.com) "
+                    "are not allowed for Clinician accounts. Please use your official clinic or hospital email."
+                )
+        return self
 
 
 class UserStatusUpdate(BaseModel):
@@ -72,6 +135,7 @@ class UserResponse(BaseModel):
     name: str
     email_normalized: str
     role: StaffRole
+    hospital_name: str | None = None
     is_active: bool
     created_at: datetime
     updated_at: datetime

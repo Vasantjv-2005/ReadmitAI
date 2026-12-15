@@ -1,0 +1,109 @@
+{
+  "model_version": "h3-v1.0.0",
+  "model_name": "logistic_regression",
+  "explainer_method": "LinearExplainer",
+  "sample_size": 1000,
+  "note": "SHAP values reflect model feature contributions (association), not causal proof of readmission.",
+  "top_features": [
+    {
+      "feature": "department_Obstetrics & Gynaecology",
+      "label": "Department: Obstetrics & Gynaecology",
+      "mean_abs_shap": 0.34617
+    },
+    {
+      "feature": "albumin_g_dl",
+      "label": "Serum albumin (g/dL)",
+      "mean_abs_shap": 0.16541
+    },
+    {
+      "feature": "department_General Medicine",
+      "label": "Department: General Medicine",
+      "mean_abs_shap": 0.15054
+    },
+    {
+      "feature": "followup_scheduled_Y",
+      "label": "Followup Scheduled: Y",
+      "mean_abs_shap": 0.1288
+    },
+    {
+      "feature": "log_los",
+      "label": "Length of stay (log scale)",
+      "mean_abs_shap": 0.11208
+    },
+    {
+      "feature": "has_prior_admission",
+      "label": "has prior admission",
+      "mean_abs_shap": 0.09751
+    },
+    {
+      "feature": "n_secondary_dx",
+      "label": "Secondary diagnoses count",
+      "mean_abs_shap": 0.09485
+    },
+    {
+      "feature": "followup_scheduled_N",
+      "label": "Followup Scheduled: N",
+      "mean_abs_shap": 0.08856
+    },
+    {
+      "feature": "followup_not_scheduled",
+      "label": "Follow-up appointment not scheduled",
+      "mean_abs_shap": 0.08856
+    },
+    {
+      "feature": "primary_dx_chapter_IX Diseases of the circulatory system",
+      "label": "Primary Dx Chapter: IX Diseases of the circulatory system",
+      "mean_abs_shap": 0.0885
+    },
+    {
+      "feature": "age_x_prior_adm",
+      "label": "age x prior adm",
+      "mean_abs_shap": 0.08698
+    },
+    {
+      "feature": "abn_low_hb",
+      "label": "abn low hb",
+      "mean_abs_shap": 0.08449
+    },
+    {
+      "feature": "primary_dx_top25_O80",
+      "label": "Primary Dx Top25: O80",
+      "mean_abs_shap": 0.08145
+    },
+    {
+      "feature": "department_Cardiology",
+      "label": "Department: Cardiology",
+      "mean_abs_shap": 0.08109
+    },
+    {
+      "feature": "prior_ed_visits_12m",
+      "label": "Prior ED visits (12m)",
+      "mean_abs_shap": 0.0793
+    },
+    {
+      "feature": "primary_dx_chapter_IV Endocrine, nutritional and metabolic diseases",
+      "label": "Primary Dx Chapter: IV Endocrine, nutritional and metabolic diseases",
+      "mean_abs_shap": 0.07486
+    },
+    {
+      "feature": "meds_x_sec_dx",
+      "label": "meds x sec dx",
+      "mean_abs_shap": 0.07192
+    },
+    {
+      "feature": "abn_low_albumin",
+      "label": "abn low albumin",
+      "mean_abs_shap": 0.06988
+    },
+    {
+      "feature": "primary_dx_chapter_XV Pregnancy, childbirth and the puerperium",
+      "label": "Primary Dx Chapter: XV Pregnancy, childbirth and the puerperium",
+      "mean_abs_shap": 0.06968
+    },
+    {
+      "feature": "discharge_is_weekend",
+      "label": "discharge is weekend",
+      "mean_abs_shap": 0.06706
+    }
+  ]
+}

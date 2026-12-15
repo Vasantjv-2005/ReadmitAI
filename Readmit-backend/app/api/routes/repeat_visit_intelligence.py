@@ -125,6 +125,7 @@ def get_patient_journey_timeline_endpoint(
     response_model=RepeatVisitAnalyticsOverviewResponse,
 )
 def get_repeat_visit_analytics_overview_endpoint(
+    search: str | None = Query(default=None, max_length=100),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     condition: str | None = Query(default=None, max_length=100),
@@ -140,6 +141,7 @@ def get_repeat_visit_analytics_overview_endpoint(
 ) -> RepeatVisitAnalyticsOverviewResponse:
     return get_repeat_visit_analytics_overview(
         actor_id=current_user.id,
+        search=search,
         start_date=start_date.isoformat() if start_date else None,
         end_date=end_date.isoformat() if end_date else None,
         condition=condition,

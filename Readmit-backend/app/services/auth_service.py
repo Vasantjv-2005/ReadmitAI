@@ -25,6 +25,7 @@ from app.schemas.auth import (
     TokenResponse,
     UserCreateRequest,
     UserResponse,
+    is_personal_email,
 )
 
 GENERIC_LOGIN_ERROR = "Invalid email or password."
@@ -36,6 +37,7 @@ def _to_user_response(doc: dict) -> UserResponse:
         name=doc["name"],
         email_normalized=doc["email_normalized"],
         role=doc["role"],
+        hospital_name=doc.get("hospital_name"),
         is_active=doc["is_active"],
         created_at=doc["created_at"],
         updated_at=doc["updated_at"],
@@ -47,6 +49,7 @@ def authenticate_user(
     email_normalized: str,
     password: str,
     client_ip: str = "unknown",
+    hospital_name: str | None = None,
 ) -> TokenResponse:
     """Authenticate a staff user with rate limiting and generic error messages."""
     rate_key = f"{client_ip}:{email_normalized}"
@@ -90,6 +93,32 @@ def authenticate_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=GENERIC_LOGIN_ERROR,
         )
+
+    if user_doc.get("role") == "clinician" and is_personal_email(email_normalized):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Personal email addresses are not allowed for Clinician accounts. "
+                "Please use your official clinic or hospital email."
+            ),
+        )
+
+    stored_hospital = (user_doc.get("hospital_name") or "").strip()
+    if stored_hospital:
+        provided_hospital = (hospital_name or "").strip()
+        if not provided_hospital or provided_hospital.lower() != stored_hospital.lower():
+            record_failed_login(rate_key)
+            log_audit_event(
+                event_type="login_failed",
+                resource_type="users",
+                resource_id=user_doc["id"],
+                status="failure",
+                metadata={"reason": "hospital_name_mismatch"},
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid hospital/clinic name, email, or password.",
+            )
 
     clear_failed_logins(rate_key)
     update_last_login(user_doc["id"])
@@ -149,6 +178,7 @@ def create_staff_account(
             password_hash=password_hash,
             role=payload.role,
             is_active=payload.is_active,
+            hospital_name=payload.hospital_name,
         )
     except DuplicateKeyError as exc:
         raise HTTPException(
@@ -174,6 +204,7 @@ def register_staff_account(payload: RegisterRequest) -> TokenResponse:
             email=payload.email,
             password=payload.password,
             role=payload.role,
+            hospital_name=payload.hospital_name,
             is_active=True,
         ),
         actor_id="self_registration",

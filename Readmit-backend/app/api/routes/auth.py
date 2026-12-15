@@ -41,6 +41,7 @@ def login(
         email_normalized=payload.email,
         password=payload.password,
         client_ip=client_ip,
+        hospital_name=payload.hospital_name,
     )
 
     csrf_token = generate_csrf_token()

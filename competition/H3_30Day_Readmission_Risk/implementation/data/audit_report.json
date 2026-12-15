@@ -1,0 +1,610 @@
+{
+  "train_profile": {
+    "rows": 20044,
+    "columns": 32,
+    "column_names": [
+      "encounter_id",
+      "patient_id",
+      "admit_date",
+      "discharge_date",
+      "age",
+      "sex",
+      "payer_type",
+      "admission_type",
+      "department",
+      "primary_dx_code",
+      "primary_dx_desc",
+      "secondary_dx_codes",
+      "n_secondary_dx",
+      "procedures",
+      "length_of_stay_days",
+      "prior_admissions_6m",
+      "prior_admissions_12m",
+      "prior_ed_visits_12m",
+      "days_since_last_discharge",
+      "discharge_disposition",
+      "n_discharge_medications",
+      "followup_scheduled",
+      "hb_g_dl",
+      "creatinine_mg_dl",
+      "sodium_mmol_l",
+      "potassium_mmol_l",
+      "albumin_g_dl",
+      "hba1c_pct",
+      "wbc_10e9_l",
+      "readmitted_30d",
+      "readmission_type",
+      "unplanned_30d"
+    ],
+    "dtypes": {
+      "encounter_id": "str",
+      "patient_id": "str",
+      "admit_date": "str",
+      "discharge_date": "str",
+      "age": "int64",
+      "sex": "str",
+      "payer_type": "str",
+      "admission_type": "str",
+      "department": "str",
+      "primary_dx_code": "str",
+      "primary_dx_desc": "str",
+      "secondary_dx_codes": "str",
+      "n_secondary_dx": "int64",
+      "procedures": "str",
+      "length_of_stay_days": "int64",
+      "prior_admissions_6m": "int64",
+      "prior_admissions_12m": "int64",
+      "prior_ed_visits_12m": "int64",
+      "days_since_last_discharge": "float64",
+      "discharge_disposition": "str",
+      "n_discharge_medications": "int64",
+      "followup_scheduled": "str",
+      "hb_g_dl": "float64",
+      "creatinine_mg_dl": "float64",
+      "sodium_mmol_l": "float64",
+      "potassium_mmol_l": "float64",
+      "albumin_g_dl": "float64",
+      "hba1c_pct": "float64",
+      "wbc_10e9_l": "float64",
+      "readmitted_30d": "int64",
+      "readmission_type": "str",
+      "unplanned_30d": "int64"
+    },
+    "missing_pct": {
+      "encounter_id": 0.0,
+      "patient_id": 0.0,
+      "admit_date": 0.0,
+      "discharge_date": 0.0,
+      "age": 0.0,
+      "sex": 0.0,
+      "payer_type": 0.0,
+      "admission_type": 0.0,
+      "department": 0.0,
+      "primary_dx_code": 0.0,
+      "primary_dx_desc": 2.934,
+      "secondary_dx_codes": 21.977,
+      "n_secondary_dx": 0.0,
+      "procedures": 29.74,
+      "length_of_stay_days": 0.0,
+      "prior_admissions_6m": 0.0,
+      "prior_admissions_12m": 0.0,
+      "prior_ed_visits_12m": 0.0,
+      "days_since_last_discharge": 47.091,
+      "discharge_disposition": 0.0,
+      "n_discharge_medications": 0.0,
+      "followup_scheduled": 30.802,
+      "hb_g_dl": 3.133,
+      "creatinine_mg_dl": 5.094,
+      "sodium_mmol_l": 6.785,
+      "potassium_mmol_l": 7.03,
+      "albumin_g_dl": 20.724,
+      "hba1c_pct": 64.139,
+      "wbc_10e9_l": 2.978,
+      "readmitted_30d": 0.0,
+      "readmission_type": 0.0,
+      "unplanned_30d": 0.0
+    },
+    "duplicate_encounter_ids": 0,
+    "unique_patients": 13975,
+    "repeat_patient_rows": 6069,
+    "numeric_stats": {
+      "age": {
+        "count": 20044,
+        "mean": 49.1384,
+        "std": 20.9223,
+        "min": 18.0,
+        "median": 49.0,
+        "max": 98.0
+      },
+      "n_secondary_dx": {
+        "count": 20044,
+        "mean": 1.4307,
+        "std": 1.1752,
+        "min": 0.0,
+        "median": 1.0,
+        "max": 9.0
+      },
+      "length_of_stay_days": {
+        "count": 20044,
+        "mean": 5.178,
+        "std": 3.6235,
+        "min": 1.0,
+        "median": 4.0,
+        "max": 40.0
+      },
+      "prior_admissions_6m": {
+        "count": 20044,
+        "mean": 0.4373,
+        "std": 0.8956,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 9.0
+      },
+      "prior_admissions_12m": {
+        "count": 20044,
+        "mean": 0.7113,
+        "std": 1.2735,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 12.0
+      },
+      "prior_ed_visits_12m": {
+        "count": 20044,
+        "mean": 0.4767,
+        "std": 0.8523,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 10.0
+      },
+      "days_since_last_discharge": {
+        "count": 10605,
+        "mean": 246.7659,
+        "std": 246.5869,
+        "min": 1.0,
+        "median": 170.0,
+        "max": 1046.0
+      },
+      "n_discharge_medications": {
+        "count": 20044,
+        "mean": 6.3007,
+        "std": 2.6296,
+        "min": 1.0,
+        "median": 6.0,
+        "max": 18.0
+      },
+      "hb_g_dl": {
+        "count": 19416,
+        "mean": 11.5867,
+        "std": 4.7099,
+        "min": 6.9,
+        "median": 11.4,
+        "max": 149.0
+      },
+      "creatinine_mg_dl": {
+        "count": 19023,
+        "mean": 1.5143,
+        "std": 9.4599,
+        "min": 0.3,
+        "median": 0.87,
+        "max": 629.0
+      },
+      "sodium_mmol_l": {
+        "count": 18684,
+        "mean": 137.4867,
+        "std": 5.1648,
+        "min": 12.9,
+        "median": 138.0,
+        "max": 150.0
+      },
+      "potassium_mmol_l": {
+        "count": 18635,
+        "mean": 4.2371,
+        "std": 1.7447,
+        "min": 2.6,
+        "median": 4.2,
+        "max": 51.0
+      },
+      "albumin_g_dl": {
+        "count": 15890,
+        "mean": 3.3625,
+        "std": 0.5258,
+        "min": 1.3,
+        "median": 3.4,
+        "max": 5.2
+      },
+      "hba1c_pct": {
+        "count": 7188,
+        "mean": 7.173,
+        "std": 4.3179,
+        "min": 4.2,
+        "median": 5.9,
+        "max": 101.0
+      },
+      "wbc_10e9_l": {
+        "count": 19447,
+        "mean": 51.5801,
+        "std": 636.9268,
+        "min": 1.3,
+        "median": 8.1,
+        "max": 15800.0
+      },
+      "readmitted_30d": {
+        "count": 20044,
+        "mean": 0.1547,
+        "std": 0.3616,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 1.0
+      },
+      "unplanned_30d": {
+        "count": 20044,
+        "mean": 0.1351,
+        "std": 0.3418,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 1.0
+      }
+    },
+    "clinical_range_flags": {
+      "hb_g_dl": {
+        "below_range": 0,
+        "above_range": 34
+      },
+      "creatinine_mg_dl": {
+        "below_range": 0,
+        "above_range": 75
+      },
+      "sodium_mmol_l": {
+        "below_range": 21,
+        "above_range": 0
+      },
+      "potassium_mmol_l": {
+        "below_range": 0,
+        "above_range": 36
+      },
+      "hba1c_pct": {
+        "below_range": 0,
+        "above_range": 44
+      },
+      "wbc_10e9_l": {
+        "below_range": 0,
+        "above_range": 96
+      }
+    },
+    "admit_date_min": "2023-12-16",
+    "admit_date_max": "2025-05-31",
+    "discharge_date_min": "2024-01-01",
+    "discharge_date_max": "2025-06-01"
+  },
+  "test_profile": {
+    "rows": 5486,
+    "columns": 29,
+    "column_names": [
+      "encounter_id",
+      "patient_id",
+      "admit_date",
+      "discharge_date",
+      "age",
+      "sex",
+      "payer_type",
+      "admission_type",
+      "department",
+      "primary_dx_code",
+      "primary_dx_desc",
+      "secondary_dx_codes",
+      "n_secondary_dx",
+      "procedures",
+      "length_of_stay_days",
+      "prior_admissions_6m",
+      "prior_admissions_12m",
+      "prior_ed_visits_12m",
+      "days_since_last_discharge",
+      "discharge_disposition",
+      "n_discharge_medications",
+      "followup_scheduled",
+      "hb_g_dl",
+      "creatinine_mg_dl",
+      "sodium_mmol_l",
+      "potassium_mmol_l",
+      "albumin_g_dl",
+      "hba1c_pct",
+      "wbc_10e9_l"
+    ],
+    "dtypes": {
+      "encounter_id": "str",
+      "patient_id": "str",
+      "admit_date": "str",
+      "discharge_date": "str",
+      "age": "int64",
+      "sex": "str",
+      "payer_type": "str",
+      "admission_type": "str",
+      "department": "str",
+      "primary_dx_code": "str",
+      "primary_dx_desc": "str",
+      "secondary_dx_codes": "str",
+      "n_secondary_dx": "int64",
+      "procedures": "str",
+      "length_of_stay_days": "int64",
+      "prior_admissions_6m": "int64",
+      "prior_admissions_12m": "int64",
+      "prior_ed_visits_12m": "int64",
+      "days_since_last_discharge": "float64",
+      "discharge_disposition": "str",
+      "n_discharge_medications": "int64",
+      "followup_scheduled": "str",
+      "hb_g_dl": "float64",
+      "creatinine_mg_dl": "float64",
+      "sodium_mmol_l": "float64",
+      "potassium_mmol_l": "float64",
+      "albumin_g_dl": "float64",
+      "hba1c_pct": "float64",
+      "wbc_10e9_l": "float64"
+    },
+    "missing_pct": {
+      "encounter_id": 0.0,
+      "patient_id": 0.0,
+      "admit_date": 0.0,
+      "discharge_date": 0.0,
+      "age": 0.0,
+      "sex": 0.0,
+      "payer_type": 0.0,
+      "admission_type": 0.0,
+      "department": 0.0,
+      "primary_dx_code": 0.0,
+      "primary_dx_desc": 3.044,
+      "secondary_dx_codes": 23.04,
+      "n_secondary_dx": 0.0,
+      "procedures": 31.59,
+      "length_of_stay_days": 0.0,
+      "prior_admissions_6m": 0.0,
+      "prior_admissions_12m": 0.0,
+      "prior_ed_visits_12m": 0.0,
+      "days_since_last_discharge": 41.56,
+      "discharge_disposition": 0.0,
+      "n_discharge_medications": 0.0,
+      "followup_scheduled": 30.241,
+      "hb_g_dl": 3.591,
+      "creatinine_mg_dl": 5.596,
+      "sodium_mmol_l": 7.109,
+      "potassium_mmol_l": 7.273,
+      "albumin_g_dl": 21.509,
+      "hba1c_pct": 64.51,
+      "wbc_10e9_l": 3.19
+    },
+    "duplicate_encounter_ids": 0,
+    "unique_patients": 5486,
+    "repeat_patient_rows": 0,
+    "numeric_stats": {
+      "age": {
+        "count": 5486,
+        "mean": 49.356,
+        "std": 20.6794,
+        "min": 19.0,
+        "median": 48.0,
+        "max": 99.0
+      },
+      "n_secondary_dx": {
+        "count": 5486,
+        "mean": 1.3972,
+        "std": 1.1692,
+        "min": 0.0,
+        "median": 1.0,
+        "max": 8.0
+      },
+      "length_of_stay_days": {
+        "count": 5486,
+        "mean": 5.0437,
+        "std": 3.6001,
+        "min": 1.0,
+        "median": 4.0,
+        "max": 45.0
+      },
+      "prior_admissions_6m": {
+        "count": 5486,
+        "mean": 0.3308,
+        "std": 0.7698,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 8.0
+      },
+      "prior_admissions_12m": {
+        "count": 5486,
+        "mean": 0.6032,
+        "std": 1.1503,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 13.0
+      },
+      "prior_ed_visits_12m": {
+        "count": 5486,
+        "mean": 0.4657,
+        "std": 0.8485,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 7.0
+      },
+      "days_since_last_discharge": {
+        "count": 3206,
+        "mean": 377.1061,
+        "std": 331.4549,
+        "min": 1.0,
+        "median": 293.0,
+        "max": 1232.0
+      },
+      "n_discharge_medications": {
+        "count": 5486,
+        "mean": 6.1442,
+        "std": 2.641,
+        "min": 1.0,
+        "median": 6.0,
+        "max": 16.0
+      },
+      "hb_g_dl": {
+        "count": 5289,
+        "mean": 11.5935,
+        "std": 4.2611,
+        "min": 7.5,
+        "median": 11.5,
+        "max": 143.0
+      },
+      "creatinine_mg_dl": {
+        "count": 5179,
+        "mean": 1.5262,
+        "std": 9.1138,
+        "min": 0.32,
+        "median": 0.85,
+        "max": 388.0
+      },
+      "sodium_mmol_l": {
+        "count": 5096,
+        "mean": 137.5894,
+        "std": 5.2367,
+        "min": 13.1,
+        "median": 138.0,
+        "max": 148.0
+      },
+      "potassium_mmol_l": {
+        "count": 5087,
+        "mean": 4.1871,
+        "std": 1.1189,
+        "min": 2.7,
+        "median": 4.2,
+        "max": 45.0
+      },
+      "albumin_g_dl": {
+        "count": 4306,
+        "mean": 3.369,
+        "std": 0.5278,
+        "min": 1.3,
+        "median": 3.4,
+        "max": 5.1
+      },
+      "hba1c_pct": {
+        "count": 1947,
+        "mean": 7.3199,
+        "std": 4.6501,
+        "min": 4.4,
+        "median": 5.9,
+        "max": 87.0
+      },
+      "wbc_10e9_l": {
+        "count": 5311,
+        "mean": 55.0005,
+        "std": 652.7551,
+        "min": 1.6,
+        "median": 8.0,
+        "max": 14900.0
+      }
+    },
+    "clinical_range_flags": {
+      "hb_g_dl": {
+        "below_range": 0,
+        "above_range": 6
+      },
+      "creatinine_mg_dl": {
+        "below_range": 0,
+        "above_range": 19
+      },
+      "sodium_mmol_l": {
+        "below_range": 6,
+        "above_range": 0
+      },
+      "potassium_mmol_l": {
+        "below_range": 0,
+        "above_range": 4
+      },
+      "hba1c_pct": {
+        "below_range": 0,
+        "above_range": 17
+      },
+      "wbc_10e9_l": {
+        "below_range": 0,
+        "above_range": 30
+      }
+    },
+    "admit_date_min": "2025-05-19",
+    "admit_date_max": "2025-11-29",
+    "discharge_date_min": "2025-06-02",
+    "discharge_date_max": "2025-11-30"
+  },
+  "train_labels_rows": 20044,
+  "icd10_reference_rows": 184,
+  "sample_submission_rows": 5486,
+  "schema_comparison": {
+    "train_only_columns": [
+      "readmission_type",
+      "readmitted_30d",
+      "unplanned_30d"
+    ],
+    "test_only_columns": [],
+    "shared_feature_columns": 29
+  },
+  "label_alignment": {
+    "joined_rows": 20044,
+    "target_mismatch_count": 0,
+    "unplanned_30d_rate": 0.135103,
+    "unplanned_30d_positives": 2708,
+    "readmitted_30d_rate": 0.15471,
+    "planned_readmissions_count": 393,
+    "discharge_weeks_train": 74
+  },
+  "patient_leakage_check": {
+    "train_test_patient_overlap": 0
+  },
+  "icd10_coverage": {
+    "train": {
+      "total_rows": 20044,
+      "exact_ref_match": 18092,
+      "nodot_normalized_match": 19265,
+      "prefix3_category_match": 19265,
+      "unmatched_after_nodot": 779
+    },
+    "test": {
+      "total_rows": 5486,
+      "exact_ref_match": 4932,
+      "nodot_normalized_match": 5263,
+      "prefix3_category_match": 5263,
+      "unmatched_after_nodot": 223
+    }
+  },
+  "categorical_distributions_train": {
+    "sex": {
+      "F": 11825,
+      "M": 8219
+    },
+    "payer_type": {
+      "PM-JAY (Ayushman Bharat)": 8961,
+      "Self-pay": 8639,
+      "Private insurance": 932,
+      "Employer/Corporate": 821,
+      "CGHS/ESIS": 691
+    },
+    "admission_type": {
+      "Emergency": 18659,
+      "Elective": 1385
+    },
+    "department": {
+      "General Medicine": 9235,
+      "Obstetrics & Gynaecology": 4966,
+      "General Surgery": 1648,
+      "Pulmonary Medicine": 1433,
+      "Nephrology": 995,
+      "Cardiology": 823,
+      "Orthopaedics": 536,
+      "Oncology (Day Care)": 408
+    },
+    "discharge_disposition": {
+      "Home": 15325,
+      "Home with self-care advice": 2957,
+      "LAMA / DAMA (left against medical advice)": 1101,
+      "Transferred to other facility": 429,
+      "Home health": 232
+    },
+    "followup_scheduled": {
+      "Y": 7715,
+      "MISSING": 6174,
+      "N": 6155
+    }
+  }
+}

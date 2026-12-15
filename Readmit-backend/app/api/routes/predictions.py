@@ -73,12 +73,13 @@ def predict(
             not resolved_patient_id
             and (
                 (payload.patient_name and payload.patient_name.strip())
+                or (payload.patient_photo and payload.patient_photo.strip())
                 or (payload.disease_type and payload.disease_type.strip())
             )
         ):
             resolved_patient_id = f"SYN-EST-{uuid4().hex[:6].upper()}"
             synthetic_doc = {
-                **payload.model_dump(exclude={"patient_id", "patient_name", "disease_type"}),
+                **payload.model_dump(exclude={"patient_id", "patient_name", "patient_photo", "disease_type", "visit_id"}),
                 "patient_id": resolved_patient_id,
                 "discharge_date": datetime.now(timezone.utc).date().isoformat(),
                 "readmitted_30d": 0,
@@ -87,6 +88,8 @@ def predict(
             }
             if payload.patient_name and payload.patient_name.strip():
                 synthetic_doc["patient_name"] = payload.patient_name.strip()
+            if payload.patient_photo and payload.patient_photo.strip():
+                synthetic_doc["patient_photo"] = payload.patient_photo.strip()
             if payload.disease_type and payload.disease_type.strip():
                 synthetic_doc["disease_type"] = payload.disease_type.strip()
             bulk_upsert_patient_records([synthetic_doc])

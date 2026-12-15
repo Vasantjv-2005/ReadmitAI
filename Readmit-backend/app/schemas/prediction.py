@@ -19,6 +19,11 @@ class PredictionRequest(BaseModel):
         max_length=100,
         description="Optional synthetic/demo label only; do not enter real patient names.",
     )
+    patient_photo: str | None = Field(
+        default=None,
+        max_length=2_000_000,
+        description="Optional synthetic/demo avatar image data URL.",
+    )
     disease_type: str | None = Field(
         default=None,
         max_length=100,

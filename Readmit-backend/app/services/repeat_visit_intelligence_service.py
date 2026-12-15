@@ -672,6 +672,7 @@ def get_patient_repeat_visit_intelligence(
 
 def get_repeat_visit_analytics_overview(
     actor_id: str,
+    search: str | None = None,
     start_date: str | None = None,
     end_date: str | None = None,
     condition: str | None = None,
@@ -715,8 +716,12 @@ def get_repeat_visit_analytics_overview(
     patients_with_pending_gaps = 0
     drilldown_rows: list[PatientDrilldownRow] = []
 
+    search_term = (search or "").strip().lower()
     for row in grouped:
         pid = row["_id"]
+        pname = names_map.get(pid) or row.get("patient_name") or ""
+        if search_term and search_term not in pid.lower() and search_term not in pname.lower():
+            continue
         visits = row["visits"]
         if len(visits) < min_visits:
             continue

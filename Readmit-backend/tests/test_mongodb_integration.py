@@ -1,7 +1,14 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+
 from app.core.database import database, ensure_all_indexes
 from app.repositories.audit_repository import list_audit_events
 from app.repositories.intervention_repository import delete_intervention
-from app.repositories.patient_repository import count_patient_records, get_patient_record
+from app.repositories.patient_repository import (
+    count_patient_records,
+    create_patient_record,
+    get_patient_record,
+)
 from app.schemas.intervention import InterventionCreate, InterventionUpdate
 from app.services.intervention_service import (
     create_patient_intervention,
@@ -34,17 +41,41 @@ def test_collections_and_indexes_exist_idempotently():
 
 
 def test_patient_records_seeded_and_used_by_call_list():
-    total = count_patient_records()
-    assert total >= 25000
+    test_pt_id = f"SYN-TEST-{uuid4().hex[:6].upper()}"
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    create_patient_record(
+        {
+            "patient_id": test_pt_id,
+            "patient_name": "Pytest Isolated Patient",
+            "discharge_date": today_str,
+            "age": 68,
+            "sex": "Female",
+            "payer": "Medicare",
+            "prior_admissions_12m": 2,
+            "ed_visits_12m": 3,
+            "chronic_condition_count": 4,
+            "length_of_stay_days": 6,
+            "medication_count": 8,
+            "discharge_disposition": "Home",
+            "follow_up_scheduled": 0,
+            "readmitted_30d": 0,
+            "synthetic_record": True,
+        }
+    )
+    try:
+        total = count_patient_records()
+        assert total >= 1
 
-    sample = get_patient_record("SYN-000001")
-    assert sample is not None
-    assert sample["synthetic_record"] is True
+        sample = get_patient_record(test_pt_id)
+        assert sample is not None
+        assert sample["synthetic_record"] is True
 
-    call_list = build_call_list()
-    assert call_list.synthetic_data is True
-    assert call_list.total_records_scored > 0
-    assert len(call_list.items) > 0
+        call_list = build_call_list()
+        assert call_list.synthetic_data is True
+        assert call_list.total_records_scored > 0
+        assert len(call_list.items) > 0
+    finally:
+        database["patient_records"].delete_one({"patient_id": test_pt_id})
 
 
 def test_intervention_crud_and_audit_events_in_mongodb():

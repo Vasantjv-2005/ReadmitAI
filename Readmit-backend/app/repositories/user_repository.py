@@ -35,6 +35,7 @@ def create_user(
     password_hash: str,
     role: str,
     is_active: bool = True,
+    hospital_name: str | None = None,
 ) -> dict:
     """Insert a new staff user document and return serialized fields."""
     now = datetime.now(timezone.utc)
@@ -48,6 +49,10 @@ def create_user(
         "updated_at": now,
         "last_login_at": None,
     }
+    if hospital_name and hospital_name.strip():
+        clean_hosp = hospital_name.strip()
+        document["hospital_name"] = clean_hosp
+        document["hospital_name_normalized"] = clean_hosp.lower()
     result = database[COLLECTION_NAME].insert_one(document)
     document["_id"] = result.inserted_id
     return _serialize(document)

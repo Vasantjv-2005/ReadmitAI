@@ -1,0 +1,671 @@
+{
+  "primary_score": 0.054041,
+  "auc_pr": 0.135103,
+  "recall_at_50_weekly_mean": 0.0,
+  "ece_10bin": 1.0,
+  "calibration_component": 0.0,
+  "auc_roc_informational": 0.0,
+  "brier_informational": 1.0,
+  "prevalence_unplanned": 0.135103,
+  "n_scored": 20044,
+  "n_missing_predictions": 20044,
+  "n_extra_ids_ignored": 5486,
+  "n_weeks": 74,
+  "constants": {
+    "K_PER_WEEK": 50,
+    "N_ECE_BINS": 10,
+    "ECE_CAP": 0.1,
+    "W_AP": 0.4,
+    "W_RECALL": 0.4,
+    "W_CAL": 0.2
+  },
+  "subgroups": {
+    "age_band": {
+      "<40": {
+        "n": 7972,
+        "n_unplanned": 451,
+        "observed_rate": 0.0566,
+        "mean_predicted": 0.9434,
+        "auc_pr": 0.0566,
+        "auc_roc": 0.0,
+        "recall_at_50_pooled": 0.0,
+        "share_of_call_list": 0.4337,
+        "ece": 0.8869
+      },
+      "40-59": {
+        "n": 4861,
+        "n_unplanned": 696,
+        "observed_rate": 0.1432,
+        "mean_predicted": 0.8568,
+        "auc_pr": 0.1432,
+        "auc_roc": 0.0,
+        "recall_at_50_pooled": 0.0,
+        "share_of_call_list": 0.24,
+        "ece": 1.0
+      },
+      "60-74": {
+        "n": 4114,
+        "n_unplanned": 764,
+        "observed_rate": 0.1857,
+        "mean_predicted": 0.8143,
+        "auc_pr": 0.1857,
+        "auc_roc": 0.0,
+        "recall_at_50_pooled": 0.0,
+        "share_of_call_list": 0.1936,
+        "ece": 1.0
+      },
+      "75+": {
+        "n": 3097,
+        "n_unplanned": 797,
+        "observed_rate": 0.2573,
+        "mean_predicted": 0.7427,
+        "auc_pr": 0.2573,
+        "auc_roc": 0.0,
+        "recall_at_50_pooled": 0.0,
+        "share_of_call_list": 0.1326,
+        "ece": 1.0
+      }
+    },
+    "sex": {
+      "F": {
+        "n": 11825,
+        "n_unplanned": 1232,
+        "observed_rate": 0.1042,
+        "mean_predicted": 0.8958,
+        "auc_pr": 0.1042,
+        "auc_roc": 0.0,
+        "recall_at_50_pooled": 0.0,
+        "share_of_call_list": 0.611,
+        "ece": 1.0
+      },
+      "M": {
+        "n": 8219,
+        "n_unplanned": 1476,
+        "observed_rate": 0.1796,
+        "mean_predicted": 0.8204,
+        "auc_pr": 0.1796,
+        "auc_roc": 0.0,
+        "recall_at_50_pooled": 0.0,
+        "share_of_call_list": 0.389,
+        "ece": 1.0
+      }
+    },
+    "payer_type": {
+      "CGHS/ESIS": {
+        "n": 691,
+        "n_unplanned": 81,
+        "observed_rate": 0.1172,
+        "mean_predicted": 0.8828,
+        "auc_pr": 0.1172,
+        "auc_roc": 0.0,
+        "recall_at_50_pooled": 0.0,
+        "share_of_call_list": 0.0352,
+        "ece": 1.0
+      },
+      "Employer/Corporate": {
+        "n": 821,
+        "n_unplanned": 64,
+        "observed_rate": 0.078,
+        "mean_predicted": 0.922,
+        "auc_pr": 0.078,
+        "auc_roc": 0.0,
+        "recall_at_50_pooled": 0.0,
+        "share_of_call_list": 0.0437,
+        "ece": 0.8441
+      },
+      "PM-JAY (Ayushman Bharat)": {
+        "n": 8961,
+        "n_unplanned": 1251,
+        "observed_rate": 0.1396,
+        "mean_predicted": 0.8604,
+        "auc_pr": 0.1396,
+        "auc_roc": 0.0,
+        "recall_at_50_pooled": 0.0,
+        "share_of_call_list": 0.4446,
+        "ece": 1.0
+      },
+      "Private insurance": {
+        "n": 932,
+        "n_unplanned": 99,
+        "observed_rate": 0.1062,
+        "mean_predicted": 0.8938,
+        "auc_pr": 0.1062,
+        "auc_roc": 0.0,
+        "recall_at_50_pooled": 0.0,
+        "share_of_call_list": 0.0482,
+        "ece": 1.0
+      },
+      "Self-pay": {
+        "n": 8639,
+        "n_unplanned": 1213,
+        "observed_rate": 0.1404,
+        "mean_predicted": 0.8596,
+        "auc_pr": 0.1404,
+        "auc_roc": 0.0,
+        "recall_at_50_pooled": 0.0,
+        "share_of_call_list": 0.4284,
+        "ece": 1.0
+      }
+    }
+  },
+  "weekly": [
+    {
+      "week_start": "2024-01-01",
+      "n_discharges": 295,
+      "n_unplanned": 52,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-01-08",
+      "n_discharges": 272,
+      "n_unplanned": 31,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-01-15",
+      "n_discharges": 295,
+      "n_unplanned": 38,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-01-22",
+      "n_discharges": 271,
+      "n_unplanned": 43,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-01-29",
+      "n_discharges": 272,
+      "n_unplanned": 38,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-02-05",
+      "n_discharges": 267,
+      "n_unplanned": 35,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-02-12",
+      "n_discharges": 248,
+      "n_unplanned": 26,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-02-19",
+      "n_discharges": 244,
+      "n_unplanned": 39,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-02-26",
+      "n_discharges": 266,
+      "n_unplanned": 37,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-03-04",
+      "n_discharges": 292,
+      "n_unplanned": 26,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-03-11",
+      "n_discharges": 249,
+      "n_unplanned": 24,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-03-18",
+      "n_discharges": 254,
+      "n_unplanned": 35,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-03-25",
+      "n_discharges": 274,
+      "n_unplanned": 46,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-04-01",
+      "n_discharges": 261,
+      "n_unplanned": 33,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-04-08",
+      "n_discharges": 267,
+      "n_unplanned": 31,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-04-15",
+      "n_discharges": 265,
+      "n_unplanned": 41,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-04-22",
+      "n_discharges": 290,
+      "n_unplanned": 53,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-04-29",
+      "n_discharges": 276,
+      "n_unplanned": 38,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-05-06",
+      "n_discharges": 276,
+      "n_unplanned": 32,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-05-13",
+      "n_discharges": 277,
+      "n_unplanned": 42,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-05-20",
+      "n_discharges": 322,
+      "n_unplanned": 39,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-05-27",
+      "n_discharges": 256,
+      "n_unplanned": 35,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-06-03",
+      "n_discharges": 264,
+      "n_unplanned": 29,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-06-10",
+      "n_discharges": 300,
+      "n_unplanned": 41,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-06-17",
+      "n_discharges": 271,
+      "n_unplanned": 29,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-06-24",
+      "n_discharges": 282,
+      "n_unplanned": 38,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-07-01",
+      "n_discharges": 243,
+      "n_unplanned": 29,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-07-08",
+      "n_discharges": 245,
+      "n_unplanned": 33,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-07-15",
+      "n_discharges": 259,
+      "n_unplanned": 41,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-07-22",
+      "n_discharges": 275,
+      "n_unplanned": 36,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-07-29",
+      "n_discharges": 258,
+      "n_unplanned": 29,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-08-05",
+      "n_discharges": 251,
+      "n_unplanned": 30,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-08-12",
+      "n_discharges": 234,
+      "n_unplanned": 33,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-08-19",
+      "n_discharges": 260,
+      "n_unplanned": 33,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-08-26",
+      "n_discharges": 298,
+      "n_unplanned": 45,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-09-02",
+      "n_discharges": 306,
+      "n_unplanned": 33,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-09-09",
+      "n_discharges": 277,
+      "n_unplanned": 37,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-09-16",
+      "n_discharges": 296,
+      "n_unplanned": 41,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-09-23",
+      "n_discharges": 292,
+      "n_unplanned": 41,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-09-30",
+      "n_discharges": 270,
+      "n_unplanned": 35,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-10-07",
+      "n_discharges": 286,
+      "n_unplanned": 37,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-10-14",
+      "n_discharges": 279,
+      "n_unplanned": 37,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-10-21",
+      "n_discharges": 314,
+      "n_unplanned": 41,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-10-28",
+      "n_discharges": 266,
+      "n_unplanned": 37,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-11-04",
+      "n_discharges": 255,
+      "n_unplanned": 34,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-11-11",
+      "n_discharges": 280,
+      "n_unplanned": 48,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-11-18",
+      "n_discharges": 291,
+      "n_unplanned": 26,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-11-25",
+      "n_discharges": 260,
+      "n_unplanned": 42,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-12-02",
+      "n_discharges": 249,
+      "n_unplanned": 37,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-12-09",
+      "n_discharges": 272,
+      "n_unplanned": 28,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-12-16",
+      "n_discharges": 264,
+      "n_unplanned": 40,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-12-23",
+      "n_discharges": 296,
+      "n_unplanned": 36,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2024-12-30",
+      "n_discharges": 246,
+      "n_unplanned": 43,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-01-06",
+      "n_discharges": 302,
+      "n_unplanned": 50,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-01-13",
+      "n_discharges": 288,
+      "n_unplanned": 39,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-01-20",
+      "n_discharges": 293,
+      "n_unplanned": 52,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-01-27",
+      "n_discharges": 266,
+      "n_unplanned": 41,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-02-03",
+      "n_discharges": 296,
+      "n_unplanned": 42,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-02-10",
+      "n_discharges": 266,
+      "n_unplanned": 34,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-02-17",
+      "n_discharges": 258,
+      "n_unplanned": 41,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-02-24",
+      "n_discharges": 288,
+      "n_unplanned": 34,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-03-03",
+      "n_discharges": 262,
+      "n_unplanned": 28,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-03-10",
+      "n_discharges": 276,
+      "n_unplanned": 31,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-03-17",
+      "n_discharges": 225,
+      "n_unplanned": 35,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-03-24",
+      "n_discharges": 261,
+      "n_unplanned": 34,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-03-31",
+      "n_discharges": 247,
+      "n_unplanned": 34,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-04-07",
+      "n_discharges": 247,
+      "n_unplanned": 32,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-04-14",
+      "n_discharges": 277,
+      "n_unplanned": 34,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-04-21",
+      "n_discharges": 257,
+      "n_unplanned": 39,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-04-28",
+      "n_discharges": 272,
+      "n_unplanned": 39,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-05-05",
+      "n_discharges": 272,
+      "n_unplanned": 33,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-05-12",
+      "n_discharges": 238,
+      "n_unplanned": 34,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-05-19",
+      "n_discharges": 267,
+      "n_unplanned": 30,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    },
+    {
+      "week_start": "2025-05-26",
+      "n_discharges": 258,
+      "n_unplanned": 39,
+      "expected_hits_in_top50": 0.0,
+      "recall_at_50": 0.0
+    }
+  ]
+}

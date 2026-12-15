@@ -1,0 +1,159 @@
+{
+  "primary_score": 0.532466,
+  "subgroups": {
+    "age_band": {
+      "<40": {
+        "n": 7972,
+        "n_unplanned": 451,
+        "observed_rate": 0.0566,
+        "mean_predicted": 0.0585,
+        "auc_pr": 0.241,
+        "auc_roc": 0.7888,
+        "recall_at_50_pooled": 0.2239,
+        "share_of_call_list": 0.0854,
+        "ece": 0.0062,
+        "sample_size_warning": false,
+        "calibration_gap": 0.0019
+      },
+      "40-59": {
+        "n": 4861,
+        "n_unplanned": 696,
+        "observed_rate": 0.1432,
+        "mean_predicted": 0.1469,
+        "auc_pr": 0.3316,
+        "auc_roc": 0.7156,
+        "recall_at_50_pooled": 0.3865,
+        "share_of_call_list": 0.2284,
+        "ece": 0.0142,
+        "sample_size_warning": false,
+        "calibration_gap": 0.0037
+      },
+      "60-74": {
+        "n": 4114,
+        "n_unplanned": 764,
+        "observed_rate": 0.1857,
+        "mean_predicted": 0.1813,
+        "auc_pr": 0.3586,
+        "auc_roc": 0.6927,
+        "recall_at_50_pooled": 0.4738,
+        "share_of_call_list": 0.293,
+        "ece": 0.0132,
+        "sample_size_warning": false,
+        "calibration_gap": 0.0044
+      },
+      "75+": {
+        "n": 3097,
+        "n_unplanned": 797,
+        "observed_rate": 0.2573,
+        "mean_predicted": 0.2523,
+        "auc_pr": 0.472,
+        "auc_roc": 0.7212,
+        "recall_at_50_pooled": 0.7039,
+        "share_of_call_list": 0.3932,
+        "ece": 0.0157,
+        "sample_size_warning": false,
+        "calibration_gap": 0.005
+      }
+    },
+    "sex": {
+      "F": {
+        "n": 11825,
+        "n_unplanned": 1232,
+        "observed_rate": 0.1042,
+        "mean_predicted": 0.105,
+        "auc_pr": 0.3544,
+        "auc_roc": 0.8094,
+        "recall_at_50_pooled": 0.4318,
+        "share_of_call_list": 0.4189,
+        "ece": 0.0058,
+        "sample_size_warning": false,
+        "calibration_gap": 0.0008
+      },
+      "M": {
+        "n": 8219,
+        "n_unplanned": 1476,
+        "observed_rate": 0.1796,
+        "mean_predicted": 0.1784,
+        "auc_pr": 0.3875,
+        "auc_roc": 0.7262,
+        "recall_at_50_pooled": 0.5156,
+        "share_of_call_list": 0.5811,
+        "ece": 0.0112,
+        "sample_size_warning": false,
+        "calibration_gap": 0.0012
+      }
+    },
+    "payer_type": {
+      "CGHS/ESIS": {
+        "n": 691,
+        "n_unplanned": 81,
+        "observed_rate": 0.1172,
+        "mean_predicted": 0.1181,
+        "auc_pr": 0.3867,
+        "auc_roc": 0.8348,
+        "recall_at_50_pooled": 0.4321,
+        "share_of_call_list": 0.0251,
+        "ece": 0.0204,
+        "sample_size_warning": false,
+        "calibration_gap": 0.0009
+      },
+      "Employer/Corporate": {
+        "n": 821,
+        "n_unplanned": 64,
+        "observed_rate": 0.078,
+        "mean_predicted": 0.0786,
+        "auc_pr": 0.2323,
+        "auc_roc": 0.7989,
+        "recall_at_50_pooled": 0.2188,
+        "share_of_call_list": 0.0116,
+        "ece": 0.0163,
+        "sample_size_warning": false,
+        "calibration_gap": 0.0006
+      },
+      "PM-JAY (Ayushman Bharat)": {
+        "n": 8961,
+        "n_unplanned": 1251,
+        "observed_rate": 0.1396,
+        "mean_predicted": 0.1395,
+        "auc_pr": 0.3918,
+        "auc_roc": 0.7799,
+        "recall_at_50_pooled": 0.478,
+        "share_of_call_list": 0.4586,
+        "ece": 0.0063,
+        "sample_size_warning": false,
+        "calibration_gap": 0.0001
+      },
+      "Private insurance": {
+        "n": 932,
+        "n_unplanned": 99,
+        "observed_rate": 0.1062,
+        "mean_predicted": 0.1068,
+        "auc_pr": 0.3988,
+        "auc_roc": 0.8024,
+        "recall_at_50_pooled": 0.3737,
+        "share_of_call_list": 0.0289,
+        "ece": 0.0129,
+        "sample_size_warning": false,
+        "calibration_gap": 0.0006
+      },
+      "Self-pay": {
+        "n": 8639,
+        "n_unplanned": 1213,
+        "observed_rate": 0.1404,
+        "mean_predicted": 0.1403,
+        "auc_pr": 0.3628,
+        "auc_roc": 0.7749,
+        "recall_at_50_pooled": 0.5021,
+        "share_of_call_list": 0.4757,
+        "ece": 0.0058,
+        "sample_size_warning": false,
+        "calibration_gap": 0.0001
+      }
+    }
+  },
+  "warnings": [
+    "Subgroup 'age_band' shows a 48.0 pp gap in pooled Recall@50 across groups.",
+    "Subgroup 'payer_type' shows a 28.3 pp gap in pooled Recall@50 across groups."
+  ],
+  "responsibility_statement": "Demographic and payer attributes are audited transparently and must never be used to deny care. Predictions are not post-hoc forced to equal rates."
+}

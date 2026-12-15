@@ -167,3 +167,48 @@ pytest -v tests/test_monitoring_and_outcomes.py
 - **No refresh tokens**: Short-lived access tokens require re-authentication after expiry.
 - **HTTPS**: Deploy behind TLS with `APP_ENV=production` so `HttpOnly` auth cookies enforce `Secure`.
 - **Synthetic data only**: Model outputs and reports are for demonstration/development and are not clinically validated.
+
+## CareGap AI — Intelligent Discharge Follow-up Monitoring
+
+### Collections & Indexes
+- `discharge_followups`: `uniq_plan_id`, `uniq_patient_discharge_visit` `(patient_id, discharge_date, visit_id)`, `idx_plan_patient_discharge`, `idx_plan_status_due`, `idx_plan_staff`, `idx_plan_created`.
+- `care_followup_tasks`: `uniq_task_id`, `uniq_plan_task_idempotency` (partial on string `idempotency_key`), `idx_task_patient_due`, `idx_task_plan_id`, `idx_task_staff_status`, `idx_task_status_due`, `idx_task_created`.
+- `care_gaps`: `uniq_gap_id`, `uniq_open_care_gap` (partial on `status == "open"`), `idx_gap_patient_status`, `idx_gap_severity_status`, `idx_gap_staff`, `idx_gap_due_date`, `idx_gap_created`.
+- `care_notifications`: `uniq_notification_id`, `uniq_unread_notification_dedup` (partial on `is_read == False`), `idx_notif_recipient_read`.
+
+### API Endpoints
+- **Discharge Follow-ups**: `POST /api/discharge-followups`, `GET /api/discharge-followups`, `GET /api/discharge-followups/{plan_id}`, `PATCH /api/discharge-followups/{plan_id}`
+- **Follow-up Tasks**: `POST /api/care-followup-tasks`, `GET /api/care-followup-tasks`, `GET /api/care-followup-tasks/{task_id}`, `PATCH /api/care-followup-tasks/{task_id}`, `POST /api/care-followup-tasks/{task_id}/complete`
+- **Care Gaps & Analytics**: `GET /api/care-gaps`, `GET /api/care-gaps/{gap_id}`, `GET /api/patients/{patient_id}/care-gaps`, `POST /api/care-gaps/detect`, `POST /api/care-gaps/{gap_id}/resolve`, `GET /api/analytics/care-gap-overview`, `GET /api/analytics/overdue-followups`, `GET /api/analytics/care-gap-trends`
+- **Notifications**: `GET /api/notifications`, `POST /api/notifications/{notification_id}/read`, `POST /api/notifications/read-all`
+
+### Detection, Priority & Scheduler Notes
+- **Task statuses**: `pending`, `in_progress`, `completed`, `overdue` (computed when `due_date < today`), `cancelled`.
+- **Gap categories**: `missing_appointment`, `overdue_followup_call`, `incomplete_medication_review`, `missing_discharge_acknowledgement`, `unresolved_followup_task`, `unassigned_followup_task`, `repeated_care_gap`.
+- **Priority rules**: Deterministic rules combining overdue duration, task priority, latest `prediction_results` score, repeat `patient_visits` count, and pending `interventions`; every gap includes `priority_reason`.
+- **Scheduler**: Single-instance FastAPI `lifespan` background loop (`CARE_GAP_SCHEDULER_ENABLED=true`, `CARE_GAP_SCHEDULER_INTERVAL_SECONDS=300`). In multi-worker deployments, disable the in-process loop on workers and run detection via a dedicated worker/cron to avoid duplicate work.
+
+
+## Pharmacy & Medication Billing (Razorpay)
+
+### Collections & Indexes
+- `medication_catalog`: `uniq_medicine_id`, `uniq_medicine_identity`, `idx_med_active_name`
+- `pharmacy_orders`: `uniq_order_number`, `uniq_order_idempotency`, `idx_order_patient_created`, `idx_order_visit`, `idx_order_payment_status`, `idx_order_pharmacist`
+- `pharmacy_order_items`: `idx_item_order_id`, `idx_item_patient`
+- `pharmacy_invoices`: `uniq_invoice_number`, `uniq_invoice_order_id`, `idx_invoice_patient`
+- `pharmacy_payments`: `uniq_payment_reference`, `uniq_razorpay_order_id`, `uniq_razorpay_payment_id` (partial), `idx_payment_patient`, `idx_payment_order`
+- `pharmacy_inventory` & `pharmacy_stock_movements`: `uniq_med_batch`, `idx_inv_med_stock`, `idx_mov_med_created`, `idx_mov_order`
+- `pharmacy_webhook_events`: `uniq_webhook_event_key`
+
+### Environment Variables (`.env`)
+- `RAZORPAY_MODE=test` (`test` or `live`)
+- `RAZORPAY_KEY_ID=` (public test/live key ID)
+- `RAZORPAY_KEY_SECRET=` (server-only secret; never expose to frontend)
+- `RAZORPAY_WEBHOOK_SECRET=` (server-only webhook signing secret)
+
+### Key Endpoints
+- Patient selection: `GET /api/pharmacy/patients/search`, `GET /api/pharmacy/patients/{patient_id}`
+- Catalogue & inventory: `POST/GET /api/pharmacy/medicines`, `PATCH /api/pharmacy/medicines/{medicine_id}`, `POST /api/pharmacy/inventory/adjust`
+- Orders & invoices: `POST/GET /api/pharmacy/orders`, `PATCH /api/pharmacy/orders/{order_id}/cancel`, `GET /api/pharmacy/orders/{order_id}/invoice`
+- Razorpay: `POST /api/pharmacy/payments/create-order`, `POST /api/pharmacy/payments/verify`, `POST /api/pharmacy/payments/fail`, `POST /api/pharmacy/payments/webhook`, `POST /api/pharmacy/payments/{payment_id}/refund` (`admin` only)
+- Patient 360° & reports: `GET /api/patients/{patient_id}/pharmacy`, `GET /api/pharmacy/reports`
