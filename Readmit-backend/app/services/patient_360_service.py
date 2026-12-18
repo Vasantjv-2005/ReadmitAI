@@ -30,7 +30,12 @@ from app.repositories.visit_repository import (
 )
 from app.schemas.auth import UserResponse
 from app.schemas.patient import (
+    ContactActionRequest,
+    EmergencyContactInfo,
+    MedicalHistoryBundle,
+    MedicalHistoryRecord,
     Patient360Response,
+    PatientContactResponse,
     PatientCreateRequest,
     PatientNoteCreate,
     PatientNoteResponse,
@@ -38,6 +43,7 @@ from app.schemas.patient import (
     PatientPredictionItem,
     PatientRecord,
     PatientRecordListResponse,
+    PatientSelfHistoryResponse,
     PatientUpdateRequest,
     RiskOverview,
     TimelineEvent,
@@ -536,13 +542,34 @@ def get_patient_360_profile(patient_id: str) -> Patient360Response:
         feedback = [fb for fb in all_fb if fb.get("prediction_id") in pred_ids]
 
     visits_resp = get_patient_visits(patient_id, order="desc")
+    total_admissions = sum(
+        1 for v in visits_resp.items if v.admission_status in {"admitted", "discharged"}
+    )
+    if total_admissions == 0 and patient.get("discharge_date"):
+        total_admissions = 1
+    previous_readmissions = sum(
+        1 for v in visits_resp.items if v.visit_number >= 2 or v.is_30d_readmission
+    )
+    latest_discharge_date = next(
+        (v.discharge_date for v in visits_resp.items if v.discharge_date),
+        patient.get("discharge_date"),
+    )
     visit_summary = VisitOverview(
         total_visits=visits_resp.total_visits,
+        total_admissions=total_admissions,
+        previous_readmissions=previous_readmissions,
         customer_type=visits_resp.customer_type,
         customer_label=_customer_label(visits_resp.total_visits),
         latest_visit_date=visits_resp.latest_visit_date,
+        latest_discharge_date=latest_discharge_date,
         current_admission_status=visits_resp.current_admission_status,
         readmission_30d_count=visits_resp.readmission_30d_count,
+    )
+
+    medical_history = _build_medical_history_bundle(
+        patient=patient,
+        visits=visits_resp.items,
+        include_unpublished_docs=True,
     )
 
     notes = [PatientNoteResponse(**n) for n in list_patient_notes(patient_id, limit=100)]
@@ -566,6 +593,7 @@ def get_patient_360_profile(patient_id: str) -> Patient360Response:
         risk_overview=risk_overview,
         visit_summary=visit_summary,
         visits=visits_resp.items,
+        medical_history=medical_history,
         interventions=interventions,
         feedback=feedback,
         notes=notes,
@@ -575,6 +603,337 @@ def get_patient_360_profile(patient_id: str) -> Patient360Response:
             "Synthetic-data prototype Patient 360° view. "
             "Predictions and records are for workflow demonstration only, not clinical care."
         ),
+    )
+
+
+def _build_medical_history_bundle(
+    *,
+    patient: dict,
+    visits: list,
+    include_unpublished_docs: bool,
+) -> MedicalHistoryBundle:
+    """Aggregate chronological medical history from existing MongoDB collections."""
+    patient_id = patient["patient_id"]
+    diagnoses: list[MedicalHistoryRecord] = []
+    admissions: list[MedicalHistoryRecord] = []
+    surgical_history: list[MedicalHistoryRecord] = []
+    medications: list[MedicalHistoryRecord] = []
+    consultations: list[MedicalHistoryRecord] = []
+    reports_and_prescriptions: list[MedicalHistoryRecord] = []
+
+    if patient.get("disease_type"):
+        diagnoses.append(
+            MedicalHistoryRecord(
+                record_id=f"dx-baseline-{patient_id}",
+                category="Diagnosis / Condition",
+                title=str(patient["disease_type"]),
+                details=(
+                    f"Primary recorded condition · Chronic conditions: {patient.get('chronic_condition_count', 0)}"
+                ),
+                date=str(patient.get("discharge_date") or _iso_str(patient.get("created_at") or ""))[:10],
+                source="patient_records",
+            )
+        )
+
+    for idx, surg in enumerate(patient.get("surgical_history") or []):
+        surgical_history.append(
+            MedicalHistoryRecord(
+                record_id=f"surg-{patient_id}-{idx}",
+                category="Surgical History",
+                title=str(surg),
+                details="Recorded in patient clinical profile",
+                date=str(patient.get("discharge_date") or "")[:10],
+                source="patient_records",
+            )
+        )
+
+    for v in visits:
+        if v.disease_type:
+            diagnoses.append(
+                MedicalHistoryRecord(
+                    record_id=f"dx-{v.visit_id}",
+                    category="Visit Diagnosis",
+                    title=str(v.disease_type),
+                    details=v.reason_for_visit,
+                    date=str(v.visit_date)[:10],
+                    source="patient_visits",
+                )
+            )
+        dept = f"{v.department} · " if v.department else ""
+        disp = f" · Disposition: {v.discharge_disposition.replace('_', ' ')}" if v.discharge_disposition else ""
+        readm = " · Confirmed 30-day readmission" if v.is_30d_readmission else ""
+        admissions.append(
+            MedicalHistoryRecord(
+                record_id=f"adm-{v.visit_id}",
+                category="Hospital Admission",
+                title=f"Visit #{v.visit_number} ({v.admission_status})",
+                details=f"{dept}{v.reason_for_visit}{disp}{readm}",
+                date=str(v.visit_date)[:10],
+                source="patient_visits",
+            )
+        )
+
+    try:
+        for order in database["pharmacy_orders"].find({"patient_id": patient_id}).sort("created_at", -1).limit(50):
+            items = order.get("items") or []
+            med_names = ", ".join(
+                f"{it.get('medicine_name_snapshot', 'Medicine')} x{it.get('quantity', 1)}"
+                for it in items
+            ) or "Dispensed order"
+            medications.append(
+                MedicalHistoryRecord(
+                    record_id=f"med-{order.get('order_number', order.get('_id'))}",
+                    category="Medication History",
+                    title=f"Pharmacy Order {order.get('order_number', '')}".strip(),
+                    details=f"{med_names} · Status: {order.get('dispensing_status', 'pending')}",
+                    date=_iso_str(order.get("created_at") or "")[:10],
+                    source="pharmacy_orders",
+                )
+            )
+    except Exception:
+        pass
+
+    try:
+        for appt in database["appointments"].find({"patient_id": patient_id}).sort("created_at", -1).limit(50):
+            consultations.append(
+                MedicalHistoryRecord(
+                    record_id=f"appt-{appt.get('appointment_id', appt.get('_id'))}",
+                    category="Doctor Consultation",
+                    title=str(appt.get("appointment_type", "follow_up")).replace("_", " ").title(),
+                    details=(
+                        f"Status: {appt.get('status', 'scheduled')}"
+                        + (f" · Clinician: {appt['provider_name']}" if appt.get("provider_name") else "")
+                        + (f" · Notes: {appt['notes']}" if appt.get("notes") else "")
+                    ),
+                    date=_iso_str(appt.get("scheduled_start") or appt.get("created_at") or "")[:10],
+                    source="appointments",
+                )
+            )
+    except Exception:
+        pass
+
+    try:
+        doc_query: dict = {"patient_id": patient_id, "visibility_status": {"$ne": "archived"}}
+        if not include_unpublished_docs:
+            doc_query["visibility_status"] = "published"
+        for doc in database["medical_documents"].find(doc_query).sort("report_date", -1).limit(100):
+            reports_and_prescriptions.append(
+                MedicalHistoryRecord(
+                    record_id=str(doc.get("document_id") or doc.get("_id")),
+                    category=str(doc.get("category") or "Medical Report"),
+                    title=str(doc.get("title") or doc.get("original_filename") or "Medical Document"),
+                    details=(
+                        f"{doc.get('hospital_lab_name') or 'Clinic Report'} · "
+                        f"{doc.get('verification_status', 'pending_review').replace('_', ' ')}"
+                        + (f" · {doc['clinical_notes']}" if doc.get("clinical_notes") else "")
+                    ),
+                    date=str(doc.get("report_date") or _iso_str(doc.get("created_at") or ""))[:10],
+                    source="medical_documents",
+                    document_id=str(doc.get("document_id")) if doc.get("document_id") else None,
+                )
+            )
+    except Exception:
+        pass
+
+    chronological = [
+        *diagnoses,
+        *admissions,
+        *surgical_history,
+        *medications,
+        *consultations,
+        *reports_and_prescriptions,
+    ]
+    chronological.sort(key=lambda r: r.date or "", reverse=True)
+
+    return MedicalHistoryBundle(
+        diagnoses=diagnoses,
+        admissions=admissions,
+        surgical_history=surgical_history,
+        allergies=[str(a) for a in (patient.get("allergies") or [])],
+        ongoing_treatments=[str(t) for t in (patient.get("ongoing_treatments") or [])],
+        medications=medications,
+        consultations=consultations,
+        reports_and_prescriptions=reports_and_prescriptions,
+        chronological_records=chronological,
+    )
+
+
+SENSITIVE_CONTACT_ROLES = {"admin", "clinician", "care_team", "nurse"}
+
+
+def get_patient_contact_details(
+    patient_id: str,
+    current_user: UserResponse,
+) -> PatientContactResponse:
+    """Retrieve patient contact details with RBAC, ownership checks, and audit logging."""
+    if current_user.role == "patient":
+        if not current_user.patient_id or current_user.patient_id != patient_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Patients may only view their own contact details.",
+            )
+    elif current_user.role not in SENSITIVE_CONTACT_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions to view patient contact details.",
+        )
+
+    patient = get_patient_record(patient_id)
+    if patient is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient record not found.",
+        )
+
+    authorized_sensitive = current_user.role in SENSITIVE_CONTACT_ROLES or (
+        current_user.role == "patient" and current_user.patient_id == patient_id
+    )
+    emergency = None
+    if authorized_sensitive and any(
+        patient.get(k)
+        for k in ("emergency_contact_name", "emergency_contact_phone", "emergency_contact_relation")
+    ):
+        emergency = EmergencyContactInfo(
+            name=patient.get("emergency_contact_name"),
+            phone=patient.get("emergency_contact_phone"),
+            relation=patient.get("emergency_contact_relation"),
+        )
+
+    log_audit_event(
+        event_type="patient_contact_viewed",
+        resource_type="patient_records",
+        resource_id=patient_id,
+        status="success",
+        metadata={
+            "actor_id": current_user.id,
+            "actor_role": current_user.role,
+        },
+    )
+
+    return PatientContactResponse(
+        patient_id=patient["patient_id"],
+        patient_name=patient.get("patient_name"),
+        primary_phone=patient.get("primary_phone"),
+        alternate_phone=patient.get("alternate_phone"),
+        email=patient.get("email"),
+        emergency_contact=emergency,
+        current_address=patient.get("current_address") if authorized_sensitive else None,
+        authorized_for_sensitive=authorized_sensitive,
+    )
+
+
+def record_patient_contact_action(
+    patient_id: str,
+    payload: ContactActionRequest,
+    current_user: UserResponse,
+) -> dict:
+    """Record communication action (call, copy phone, email, appointment shortcut) in audit logs."""
+    if get_patient_record(patient_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient record not found.",
+        )
+    log_audit_event(
+        event_type=f"patient_contact_{payload.action}",
+        resource_type="patient_records",
+        resource_id=patient_id,
+        status="success",
+        metadata={
+            "actor_id": current_user.id,
+            "actor_role": current_user.role,
+            "source_module": payload.source_module,
+            "channel": payload.channel,
+        },
+    )
+    return {"recorded": True, "patient_id": patient_id, "action": payload.action}
+
+
+def get_patient_self_history(current_user: UserResponse) -> PatientSelfHistoryResponse:
+    """Return strictly the authenticated patient's own authorized medical & visit history."""
+    if current_user.role != "patient" or not current_user.patient_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Patient self-service history requires a linked patient account.",
+        )
+    patient_id = current_user.patient_id
+    patient = get_patient_record(patient_id)
+    if patient is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Linked patient record not found.",
+        )
+
+    visits_resp = get_patient_visits(patient_id, order="desc")
+    total_admissions = sum(
+        1 for v in visits_resp.items if v.admission_status in {"admitted", "discharged"}
+    )
+    if total_admissions == 0 and patient.get("discharge_date"):
+        total_admissions = 1
+    previous_readmissions = sum(
+        1 for v in visits_resp.items if v.visit_number >= 2 or v.is_30d_readmission
+    )
+    latest_discharge_date = next(
+        (v.discharge_date for v in visits_resp.items if v.discharge_date),
+        patient.get("discharge_date"),
+    )
+    visit_summary = VisitOverview(
+        total_visits=visits_resp.total_visits,
+        total_admissions=total_admissions,
+        previous_readmissions=previous_readmissions,
+        customer_type=visits_resp.customer_type,
+        customer_label=_customer_label(visits_resp.total_visits),
+        latest_visit_date=visits_resp.latest_visit_date,
+        latest_discharge_date=latest_discharge_date,
+        current_admission_status=visits_resp.current_admission_status,
+        readmission_30d_count=visits_resp.readmission_30d_count,
+    )
+    medical_history = _build_medical_history_bundle(
+        patient=patient,
+        visits=visits_resp.items,
+        include_unpublished_docs=False,
+    )
+
+    # Build patient-safe timeline (visits + published reports only, no internal staff notes)
+    timeline: list[TimelineEvent] = []
+    for v in visits_resp.items:
+        dept = f"{v.department} · " if v.department else ""
+        timeline.append(
+            TimelineEvent(
+                event_type="visit_recorded",
+                title=f"Hospital Visit #{v.visit_number} ({v.admission_status})",
+                description=f"{dept}{v.reason_for_visit}",
+                timestamp=f"{v.visit_date}T08:00:00+00:00",
+                source_collection="patient_visits",
+            )
+        )
+    for rec in medical_history.reports_and_prescriptions:
+        timeline.append(
+            TimelineEvent(
+                event_type="medical_report",
+                title=f"{rec.category}: {rec.title}",
+                description=rec.details,
+                timestamp=f"{rec.date}T12:00:00+00:00" if rec.date else "",
+                source_collection="medical_documents",
+            )
+        )
+    timeline.sort(key=lambda e: e.timestamp, reverse=True)
+
+    log_audit_event(
+        event_type="patient_self_history_viewed",
+        resource_type="patient_records",
+        resource_id=patient_id,
+        status="success",
+        metadata={"actor_id": current_user.id},
+    )
+
+    return PatientSelfHistoryResponse(
+        patient_id=patient_id,
+        patient_name=patient.get("patient_name"),
+        disease_type=patient.get("disease_type"),
+        visit_summary=visit_summary,
+        visits=visits_resp.items,
+        medical_history=medical_history,
+        timeline=timeline,
     )
 
 

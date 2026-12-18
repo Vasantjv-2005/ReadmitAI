@@ -248,6 +248,7 @@ export function CompetitionH3View({
                 </a>
               )}
               <button className="secondary-button" type="button" onClick={() => window.print()}>Print Report</button>
+              <Link className="primary-button" href="/ai-prioritization"><Sparkles /> Open in AI Risk &amp; Priority</Link>
             </div>
           </div>
 
@@ -272,18 +273,18 @@ export function CompetitionH3View({
                               width: `${Math.min(100, Math.max(4, Math.round(Number(it.risk_score) * 100)))}%`,
                               height: '100%',
                               borderRadius: '999px',
-                              background: it.risk_category === 'critical' || it.risk_category === 'high' ? '#dc2626' : it.risk_category === 'moderate' ? '#d97706' : '#2563eb',
+                              background: Number(it.risk_score) < 0.30 ? '#16a34a' : (it.risk_category === 'critical' || it.risk_category === 'high' ? '#dc2626' : '#d97706'),
                             }} />
                           </div>
-                          <b style={{ color: it.risk_category === 'critical' || it.risk_category === 'high' ? '#b91c1c' : it.risk_category === 'moderate' ? '#b45309' : '#1d4ed8' }}>{(Number(it.risk_score) * 100).toFixed(1)}%</b>
+                          <b style={{ color: Number(it.risk_score) < 0.30 ? '#15803d' : (it.risk_category === 'critical' || it.risk_category === 'high' ? '#b91c1c' : '#b45309') }}>{(Number(it.risk_score) * 100).toFixed(1)}%</b>
                         </div>
                         <div style={{ marginTop: '4px' }}>
                           <span className="status-pill" style={
-                            it.risk_category === 'critical' || it.risk_category === 'high'
-                              ? { background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }
-                              : it.risk_category === 'moderate'
-                                ? { background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }
-                                : { background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }
+                            Number(it.risk_score) < 0.30
+                              ? { background: '#dcfce7', color: '#15803d', border: '1px solid #bbf7d0' }
+                              : it.risk_category === 'critical' || it.risk_category === 'high'
+                                ? { background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }
+                                : { background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }
                           }>{it.risk_category}</span>
                         </div>
                       </td>
@@ -303,6 +304,7 @@ export function CompetitionH3View({
                       </td>
                       <td>
                         <div className="admin-row-actions">
+                          <Link className="small-action" href={`/ai-prioritization?patient=${encodeURIComponent(it.encounter_id)}`}><Sparkles />AI Priority</Link>
                           <Link className="small-action" href={`/patients/${encodeURIComponent(it.encounter_id)}`}>360° Profile</Link>
                           <button className="small-action" disabled={busy} onClick={() => setBookPatientId(it.encounter_id)}><CalendarDays />Book Appointment</button>
                           <button className="small-action" disabled={busy} onClick={() => void inspectExplain(it.encounter_id)}><Sparkles />Explain</button>

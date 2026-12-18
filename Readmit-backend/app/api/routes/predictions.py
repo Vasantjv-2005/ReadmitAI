@@ -5,7 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.deps import require_roles
 from app.repositories.audit_repository import log_audit_event
-from app.repositories.patient_repository import bulk_upsert_patient_records
+from app.repositories.patient_repository import (
+    bulk_upsert_patient_records,
+    update_patient_record,
+)
 from app.schemas.auth import UserResponse
 from app.schemas.prediction import PredictionRequest, PredictionResponse
 from app.services.prediction_service import MODEL_NAME, MODEL_VERSION, predict_readmission
@@ -76,11 +79,13 @@ def predict(
                 or (payload.patient_name and payload.patient_name.strip())
                 or (payload.patient_photo and payload.patient_photo.strip())
                 or (payload.disease_type and payload.disease_type.strip())
+                or (payload.primary_phone and payload.primary_phone.strip())
+                or (payload.alternate_phone and payload.alternate_phone.strip())
             )
         ):
             resolved_patient_id = f"SYN-EST-{uuid4().hex[:6].upper()}"
             synthetic_doc = {
-                **payload.model_dump(exclude={"patient_id", "patient_name", "patient_photo", "disease_type", "visit_id"}),
+                **payload.model_dump(exclude={"patient_id", "patient_name", "patient_photo", "disease_type", "primary_phone", "alternate_phone", "visit_id"}),
                 "patient_id": resolved_patient_id,
                 "discharge_date": datetime.now(timezone.utc).date().isoformat(),
                 "readmitted_30d": 0,
@@ -95,7 +100,18 @@ def predict(
                 synthetic_doc["patient_photo"] = payload.patient_photo.strip()
             if payload.disease_type and payload.disease_type.strip():
                 synthetic_doc["disease_type"] = payload.disease_type.strip()
+            if payload.primary_phone and payload.primary_phone.strip():
+                synthetic_doc["primary_phone"] = payload.primary_phone.strip()
+            if payload.alternate_phone and payload.alternate_phone.strip():
+                synthetic_doc["alternate_phone"] = payload.alternate_phone.strip()
             bulk_upsert_patient_records([synthetic_doc])
+        elif resolved_patient_id and ((payload.primary_phone and payload.primary_phone.strip()) or (payload.alternate_phone and payload.alternate_phone.strip())):
+            phone_updates: dict[str, str] = {}
+            if payload.primary_phone and payload.primary_phone.strip():
+                phone_updates["primary_phone"] = payload.primary_phone.strip()
+            if payload.alternate_phone and payload.alternate_phone.strip():
+                phone_updates["alternate_phone"] = payload.alternate_phone.strip()
+            update_patient_record(resolved_patient_id, phone_updates)
 
         save_prediction_result(
             probability,
@@ -128,4 +144,5 @@ def predict(
             "Prototype output from a model trained on synthetic data; "
             "not for clinical use."
         ),
+        patient_id=resolved_patient_id,
     )

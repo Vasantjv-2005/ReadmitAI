@@ -26,6 +26,16 @@ class PatientRecord(BaseModel):
     disease_type: str | None = Field(default=None, max_length=100)
     status: PatientStatus = "discharged"
     discharge_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    primary_phone: str | None = Field(default=None, max_length=32)
+    alternate_phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=160)
+    emergency_contact_name: str | None = Field(default=None, max_length=100)
+    emergency_contact_phone: str | None = Field(default=None, max_length=32)
+    emergency_contact_relation: str | None = Field(default=None, max_length=60)
+    current_address: str | None = Field(default=None, max_length=300)
+    allergies: list[str] = Field(default_factory=list)
+    ongoing_treatments: list[str] = Field(default_factory=list)
+    surgical_history: list[str] = Field(default_factory=list)
     age: int = Field(ge=0, le=120)
     sex: Literal["female", "male"]
     payer: Literal["Medicaid", "Medicare", "Other", "Private", "Self-pay"]
@@ -61,6 +71,16 @@ class PatientCreateRequest(BaseModel):
     disease_type: str | None = Field(default=None, max_length=100)
     status: PatientStatus = "discharged"
     discharge_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    primary_phone: str | None = Field(default=None, max_length=32)
+    alternate_phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=160)
+    emergency_contact_name: str | None = Field(default=None, max_length=100)
+    emergency_contact_phone: str | None = Field(default=None, max_length=32)
+    emergency_contact_relation: str | None = Field(default=None, max_length=60)
+    current_address: str | None = Field(default=None, max_length=300)
+    allergies: list[str] = Field(default_factory=list)
+    ongoing_treatments: list[str] = Field(default_factory=list)
+    surgical_history: list[str] = Field(default_factory=list)
     age: int = Field(ge=0, le=120)
     sex: Literal["female", "male"]
     payer: Literal["Medicaid", "Medicare", "Other", "Private", "Self-pay"]
@@ -78,6 +98,16 @@ class PatientCreateRequest(BaseModel):
     ] = "home"
     follow_up_scheduled: int = Field(ge=0, le=1, default=0)
     readmitted_30d: int = Field(ge=0, le=1, default=0)
+    primary_phone: str | None = Field(default=None, max_length=32)
+    alternate_phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=160)
+    emergency_contact_name: str | None = Field(default=None, max_length=100)
+    emergency_contact_phone: str | None = Field(default=None, max_length=32)
+    emergency_contact_relation: str | None = Field(default=None, max_length=60)
+    current_address: str | None = Field(default=None, max_length=300)
+    allergies: list[str] = Field(default_factory=list)
+    ongoing_treatments: list[str] = Field(default_factory=list)
+    surgical_history: list[str] = Field(default_factory=list)
 
     @field_validator("patient_name")
     @classmethod
@@ -107,6 +137,16 @@ class PatientUpdateRequest(BaseModel):
         "skilled_nursing",
     ] | None = None
     medication_count: int | None = Field(default=None, ge=0)
+    primary_phone: str | None = Field(default=None, max_length=32)
+    alternate_phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=160)
+    emergency_contact_name: str | None = Field(default=None, max_length=100)
+    emergency_contact_phone: str | None = Field(default=None, max_length=32)
+    emergency_contact_relation: str | None = Field(default=None, max_length=60)
+    current_address: str | None = Field(default=None, max_length=300)
+    allergies: list[str] | None = None
+    ongoing_treatments: list[str] | None = None
+    surgical_history: list[str] | None = None
 
     @field_validator("patient_name")
     @classmethod
@@ -199,11 +239,59 @@ class TimelineEvent(BaseModel):
 
 class VisitOverview(BaseModel):
     total_visits: int = 0
+    total_admissions: int = 0
+    previous_readmissions: int = 0
     customer_type: Literal["new", "returning"] = "new"
     customer_label: str = "New Customer"
     latest_visit_date: str | None = None
+    latest_discharge_date: str | None = None
     current_admission_status: str | None = None
     readmission_30d_count: int = 0
+
+
+class EmergencyContactInfo(BaseModel):
+    name: str | None = None
+    phone: str | None = None
+    relation: str | None = None
+
+
+class PatientContactResponse(BaseModel):
+    patient_id: str
+    patient_name: str | None = None
+    primary_phone: str | None = None
+    alternate_phone: str | None = None
+    email: str | None = None
+    emergency_contact: EmergencyContactInfo | None = None
+    current_address: str | None = None
+    authorized_for_sensitive: bool = True
+
+
+class ContactActionRequest(BaseModel):
+    action: Literal["call_initiated", "phone_copied", "email_initiated", "appointment_shortcut"]
+    channel: str | None = Field(default=None, max_length=40)
+    source_module: str = Field(default="risk_explainability", max_length=64)
+
+
+class MedicalHistoryRecord(BaseModel):
+    record_id: str
+    category: str
+    title: str
+    details: str
+    date: str
+    source: str
+    document_id: str | None = None
+
+
+class MedicalHistoryBundle(BaseModel):
+    diagnoses: list[MedicalHistoryRecord] = Field(default_factory=list)
+    admissions: list[MedicalHistoryRecord] = Field(default_factory=list)
+    surgical_history: list[MedicalHistoryRecord] = Field(default_factory=list)
+    allergies: list[str] = Field(default_factory=list)
+    ongoing_treatments: list[str] = Field(default_factory=list)
+    medications: list[MedicalHistoryRecord] = Field(default_factory=list)
+    consultations: list[MedicalHistoryRecord] = Field(default_factory=list)
+    reports_and_prescriptions: list[MedicalHistoryRecord] = Field(default_factory=list)
+    chronological_records: list[MedicalHistoryRecord] = Field(default_factory=list)
 
 
 class Patient360Response(BaseModel):
@@ -211,12 +299,23 @@ class Patient360Response(BaseModel):
     risk_overview: RiskOverview
     visit_summary: VisitOverview
     visits: list[PatientVisitResponse] = Field(default_factory=list)
+    medical_history: MedicalHistoryBundle = Field(default_factory=MedicalHistoryBundle)
     interventions: list[dict]
     feedback: list[dict]
     notes: list[PatientNoteResponse]
     timeline: list[TimelineEvent]
     synthetic_data: bool = True
     notice: str
+
+
+class PatientSelfHistoryResponse(BaseModel):
+    patient_id: str
+    patient_name: str | None = None
+    disease_type: str | None = None
+    visit_summary: VisitOverview
+    visits: list[PatientVisitResponse] = Field(default_factory=list)
+    medical_history: MedicalHistoryBundle = Field(default_factory=MedicalHistoryBundle)
+    timeline: list[TimelineEvent] = Field(default_factory=list)
 
 
 class SeedResponse(BaseModel):

@@ -497,6 +497,7 @@ export function PatientMedicalReportsPage({
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [preview, setPreview] = useState<{ item: MedicalDocumentItem; url: string } | null>(null)
+  const [myHistory, setMyHistory] = useState<any>(null)
 
   const loadReports = useCallback(async () => {
     setLoading(true)
@@ -508,12 +509,14 @@ export function PatientMedicalReportsPage({
       if (dateFrom) params.set('start_date', dateFrom)
       if (dateTo) params.set('end_date', dateTo)
       const qs = params.toString() ? `?${params.toString()}` : ''
-      const [repRes, notifRes] = await Promise.all([
+      const [repRes, notifRes, histRes] = await Promise.all([
         fetchJson<MedicalDocumentItem[]>(`/api/medical-documents/my-reports${qs}`),
         fetchJson<PatientNotificationItem[]>('/api/medical-documents/my-notifications'),
+        fetchJson<any>('/api/patients/me/history').catch(() => null),
       ])
       setDocs(Array.isArray(repRes) ? repRes : [])
       setNotifications(Array.isArray(notifRes) ? notifRes : [])
+      setMyHistory(histRes)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load your medical reports.')
     } finally {
@@ -593,6 +596,55 @@ export function PatientMedicalReportsPage({
             <b>{notifications[0].message}</b> ({formatDate(notifications[0].created_at)})
           </span>
         </div>
+      )}
+
+      {myHistory && (
+        <section className="surface-card full-card" style={{ marginBottom: '16px' }}>
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">MY HEALTH &amp; VISIT SUMMARY</div>
+              <h2>Visit Count &amp; Medical History</h2>
+              <p>Showing only your own authorized medical records.</p>
+            </div>
+          </div>
+          <div className="metric-grid four-metrics" style={{ marginBottom: '14px' }}>
+            <article className="metric-card">
+              <div className="metric-top"><span>Total Visits</span></div>
+              <div className="metric-value tabular">{myHistory.visit_summary?.total_visits ?? 0}</div>
+              <div className="metric-bottom"><span>Last visit: {formatDate(myHistory.visit_summary?.latest_visit_date)}</span></div>
+            </article>
+            <article className="metric-card">
+              <div className="metric-top"><span>Total Admissions</span></div>
+              <div className="metric-value tabular">{myHistory.visit_summary?.total_admissions ?? 0}</div>
+              <div className="metric-bottom"><span>Last discharge: {formatDate(myHistory.visit_summary?.latest_discharge_date)}</span></div>
+            </article>
+            <article className="metric-card">
+              <div className="metric-top"><span>Allergies</span></div>
+              <div className="metric-value" style={{ fontSize: '15px' }}>{(myHistory.medical_history?.allergies || []).join(', ') || 'None recorded'}</div>
+            </article>
+            <article className="metric-card">
+              <div className="metric-top"><span>Ongoing Treatments</span></div>
+              <div className="metric-value" style={{ fontSize: '15px' }}>{(myHistory.medical_history?.ongoing_treatments || []).join(', ') || 'None recorded'}</div>
+            </article>
+          </div>
+          {(myHistory.medical_history?.chronological_records || []).length > 0 && (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Date</th><th>Category</th><th>Record</th><th>Details</th></tr></thead>
+                <tbody>
+                  {(myHistory.medical_history.chronological_records as any[]).slice(0, 15).map((rec: any) => (
+                    <tr key={rec.record_id}>
+                      <td>{formatDate(rec.date)}</td>
+                      <td><span className="status-pill status-pending">{rec.category}</span></td>
+                      <td><b>{rec.title}</b></td>
+                      <td style={{ maxWidth: '380px', whiteSpace: 'normal' }}>{rec.details}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
 
       <section className="surface-card full-card" style={{ marginBottom: '16px' }}>

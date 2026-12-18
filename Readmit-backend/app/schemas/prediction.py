@@ -29,6 +29,16 @@ class PredictionRequest(BaseModel):
         max_length=100,
         description="Optional synthetic condition/disease category for workflow tracking.",
     )
+    primary_phone: str | None = Field(
+        default=None,
+        max_length=32,
+        description="Optional contact mobile number for the patient record.",
+    )
+    alternate_phone: str | None = Field(
+        default=None,
+        max_length=32,
+        description="Optional alternate contact phone number for the patient record.",
+    )
     age: int = Field(ge=0, le=120)
     sex: Literal["female", "male"]
     payer: Literal["Medicaid", "Medicare", "Other", "Private", "Self-pay"]
@@ -51,6 +61,7 @@ class PredictionResponse(BaseModel):
     probability: float
     model: str
     data_notice: str
+    patient_id: str | None = None
 
 
 class ExplanationResponse(BaseModel):

@@ -6,7 +6,9 @@ from app.repositories.patient_note_repository import list_patient_notes
 from app.repositories.prediction_repository import list_predictions_for_patient
 from app.schemas.auth import UserResponse
 from app.schemas.patient import (
+    ContactActionRequest,
     Patient360Response,
+    PatientContactResponse,
     PatientCreateRequest,
     PatientNoteCreate,
     PatientNoteResponse,
@@ -14,6 +16,7 @@ from app.schemas.patient import (
     PatientPredictionItem,
     PatientRecord,
     PatientRecordListResponse,
+    PatientSelfHistoryResponse,
     PatientUpdateRequest,
     TimelineEvent,
 )
@@ -28,8 +31,11 @@ from app.services.patient_360_service import (
     create_patient,
     edit_patient_note,
     get_patient_360_profile,
+    get_patient_contact_details,
+    get_patient_self_history,
     get_patient_timeline,
     list_patients,
+    record_patient_contact_action,
     score_and_save_patient_prediction,
     update_patient,
 )
@@ -66,12 +72,40 @@ def list_patients_endpoint(
     )
 
 
+@router.get("/me/history", response_model=PatientSelfHistoryResponse)
+def get_my_patient_history_endpoint(
+    current_user: UserResponse = Depends(require_roles("patient")),
+) -> PatientSelfHistoryResponse:
+    return get_patient_self_history(current_user)
+
+
 @router.get("/{patient_id}", response_model=Patient360Response)
 def get_patient_360_endpoint(
     patient_id: str,
     _: UserResponse = Depends(require_roles("admin", "clinician", "care_team")),
 ) -> Patient360Response:
     return get_patient_360_profile(patient_id)
+
+
+@router.get("/{patient_id}/contact", response_model=PatientContactResponse)
+def get_patient_contact_endpoint(
+    patient_id: str,
+    current_user: UserResponse = Depends(
+        require_roles("admin", "clinician", "care_team", "nurse", "patient")
+    ),
+) -> PatientContactResponse:
+    return get_patient_contact_details(patient_id, current_user)
+
+
+@router.post("/{patient_id}/contact-actions")
+def record_patient_contact_action_endpoint(
+    patient_id: str,
+    payload: ContactActionRequest,
+    current_user: UserResponse = Depends(
+        require_roles("admin", "clinician", "care_team", "nurse")
+    ),
+) -> dict:
+    return record_patient_contact_action(patient_id, payload, current_user)
 
 
 @router.patch("/{patient_id}", response_model=PatientRecord)
