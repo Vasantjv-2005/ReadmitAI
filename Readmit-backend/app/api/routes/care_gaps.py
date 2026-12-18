@@ -147,7 +147,9 @@ def get_care_gap_trends_endpoint(
 def list_my_notifications_endpoint(
     unread_only: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=200),
-    current_user: UserResponse = Depends(require_roles("admin", "clinician", "care_team")),
+    current_user: UserResponse = Depends(
+        require_roles("admin", "clinician", "care_team", "nurse", "pharmacist")
+    ),
 ) -> list[CareNotificationResponse]:
     docs = list_notifications_for_user(
         recipient_user_id=current_user.id,
@@ -160,7 +162,9 @@ def list_my_notifications_endpoint(
 @router.post("/notifications/{notification_id}/read", response_model=CareNotificationResponse)
 def mark_notification_read_endpoint(
     notification_id: str,
-    current_user: UserResponse = Depends(require_roles("admin", "clinician", "care_team")),
+    current_user: UserResponse = Depends(
+        require_roles("admin", "clinician", "care_team", "nurse", "pharmacist")
+    ),
 ) -> CareNotificationResponse:
     updated = mark_notification_read(notification_id, recipient_user_id=current_user.id)
     if updated is None:
@@ -173,7 +177,9 @@ def mark_notification_read_endpoint(
 
 @router.post("/notifications/read-all")
 def mark_all_notifications_read_endpoint(
-    current_user: UserResponse = Depends(require_roles("admin", "clinician", "care_team")),
+    current_user: UserResponse = Depends(
+        require_roles("admin", "clinician", "care_team", "nurse", "pharmacist")
+    ),
 ) -> dict:
     updated = mark_all_notifications_read(recipient_user_id=current_user.id)
     return {"marked_read": updated}

@@ -9,6 +9,7 @@ from app.schemas.patient import (
     ContactActionRequest,
     Patient360Response,
     PatientContactResponse,
+    PatientContactUpdateRequest,
     PatientCreateRequest,
     PatientNoteCreate,
     PatientNoteResponse,
@@ -38,6 +39,7 @@ from app.services.patient_360_service import (
     record_patient_contact_action,
     score_and_save_patient_prediction,
     update_patient,
+    update_patient_contact,
 )
 from app.services.visit_service import (
     get_patient_visit_count,
@@ -95,6 +97,17 @@ def get_patient_contact_endpoint(
     ),
 ) -> PatientContactResponse:
     return get_patient_contact_details(patient_id, current_user)
+
+
+@router.patch("/{patient_id}/contact", response_model=PatientContactResponse)
+def update_patient_contact_endpoint(
+    patient_id: str,
+    payload: PatientContactUpdateRequest,
+    current_user: UserResponse = Depends(
+        require_roles("admin", "clinician", "care_team", "nurse")
+    ),
+) -> PatientContactResponse:
+    return update_patient_contact(patient_id, payload, current_user)
 
 
 @router.post("/{patient_id}/contact-actions")

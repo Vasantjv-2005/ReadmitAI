@@ -65,11 +65,11 @@ ReadmitAI enforces role-based access control on both frontend navigation and eve
 
 | Role | Primary Access |
 |---|---|
-| `admin` | Full access: Overview, AI Risk & Priority, Risk & Explainability, Patients & 360°, Repeat-Visit Intelligence, CareGap AI, Pharmacy & Tablets, Weekly Call List, Interventions, Appointments, Monitoring & Reports, H3 Competition, Admin Console (Users, Models, Imports, Audit Logs). |
-| `clinician` | Overview, AI Risk & Priority, Risk & Explainability, Patients & 360° (create/edit/visit/predict/notes/documents), Repeat-Visit Intelligence, CareGap AI, Pharmacy (view), Weekly Call List, Interventions, Appointments, Monitoring & Reports, H3 Competition. *(Clinician registration blocks personal email domains like `@gmail.com` and requires a hospital/clinic name.)* |
-| `care_team` | Overview, AI Risk & Priority, Patients & 360° (view/notes/documents), CareGap AI, Weekly Call List, Interventions (create/update), Appointments, H3 Competition. |
-| `nurse` | Overview, AI Risk & Priority, Patients (view/documents), CareGap AI, Weekly Call List, Interventions, Appointments. |
-| `pharmacist` | Overview, Patients, Pharmacy & Tablets (catalog, inventory, orders, Razorpay checkout, receipts). *(Denied sensitive contact/emergency details.)* |
+| `admin` | Full access: Overview, Emergency Queue, AI Risk & Priority, Risk & Explainability, Patients & 360°, Repeat-Visit Intelligence, CareGap AI, Pharmacy & Tablets, Weekly Call List, Interventions, Monitoring & Reports, H3 Competition, Admin Console (Users, Models, Imports, Audit Logs). |
+| `clinician` | Overview, Emergency Queue, AI Risk & Priority, Risk & Explainability, Patients & 360° (create/edit/visit/predict/notes/documents), Repeat-Visit Intelligence, CareGap AI, Pharmacy (view), Weekly Call List, Interventions, Monitoring & Reports, H3 Competition. *(Clinician registration blocks personal email domains like `@gmail.com` and requires a hospital/clinic name.)* |
+| `care_team` | Overview, Emergency Queue, AI Risk & Priority, Patients & 360° (view/notes/documents), CareGap AI, Weekly Call List, Interventions (create/update), H3 Competition. |
+| `nurse` | Overview, Emergency Queue, AI Risk & Priority, Patients (view/documents), CareGap AI, Weekly Call List, Interventions, Alert Notifications. |
+| `pharmacist` | Overview, Patients, Pharmacy & Tablets (catalog, inventory, orders, Razorpay checkout, receipts), Alert Notifications. *(Denied sensitive contact/emergency details.)* |
 | `patient` | Patient Self-Service Portal (`/my-reports`): sign in with Patient ID or email; view **only their own** visit count, admissions, allergies, ongoing treatments, medical history, and **published** medical reports/prescriptions. |
 
 ---
@@ -100,12 +100,14 @@ Outreach capacity is modeled at **50 calls/week** (**2 Nurses [20 each] + 1 Phar
    - Unified ranked queue combining MongoDB `patient_records` and **all H3 patients** (`competition_h3_prioritization` + `competition_h3_predictions`), sorted by risk rate.
    - Five sections: **1. Overview**, **2. Patient Risk Analysis**, **3. Smart Call Priority**, **4. Patient History**, **5. Follow-up Tracking**.
    - Filters: Priority (`CALL_FIRST`, `CALL_NEXT`, `CALL_LATER`), Call Window (`Week 1`, `Week 2`, `Week 3+`, `Routine`), Risk Band (`Critical`, `High`, `Moderate`, `Low`), Follow-up Status, Discharge Date Range, and Search.
-   - Priority Explanation Drawer: SHAP contributing factors, operational/clinical policy reasons, scheduled call date, `PatientContactCard`, contact history, and **Record Contact Attempt** form (unsuccessful calls keep the patient in the queue and increment attempt count).
+   - Priority Explanation Drawer: SHAP contributing factors, operational/clinical policy reasons, scheduled call date, `PatientContactCard` (with inline **Add/Edit Phone Number** persisted via `PATCH /api/patients/{patient_id}/contact` for both `SYN-*` and `IPD-*` records), contact history, and **Record Contact Attempt** form (unsuccessful calls keep the patient in the queue and increment attempt count).
+   - Consistent `CALL_FIRST` classification for `>= 60%` rounded risk (`High` / `Critical`) in Week 1.
 2. **Risk & Explainability (`/predict`)**
    - Load an existing patient or enter a new profile (including **Mobile number** and **Alternate phone number**).
    - Generates calibrated 30-day readmission probability + directional feature contributions.
    - Displays **Patient Contact Details** (`PatientContactCard`) with **Call Patient**, **Copy Phone Number**, **Email Patient**, and **Book Follow-up Appointment** buttons (all audit-logged).
 3. **Patients & Patient 360° (`/patients`, `/patients/[id]`)**
+   - **Risk-Tier Directory Sorting**: Hospital Patients are sorted automatically by risk tier (`Critical > High > Moderate > Low`) and risk score descending.
    - Create/edit patients with contact info (`primary_phone`, `alternate_phone`, `email`, `emergency_contact_*`, `current_address`), photo, and clinical fields.
    - **Visit Statistics**: Total Visits, Total Admissions, Previous Readmissions, Confirmed 30-Day Readmissions, Most Recent Visit, Most Recent Discharge.
    - **Medical History Tab**: Chronological records with date and authoritative source (`patient_records`, `patient_visits`, `pharmacy_orders`, `appointments`, `medical_documents`), plus allergies and ongoing treatments.
@@ -113,16 +115,20 @@ Outreach capacity is modeled at **50 calls/week** (**2 Nurses [20 each] + 1 Phar
 4. **Patient Self-Service (`/my-reports`)**
    - Strict ownership check (`current_user.patient_id` only).
    - Displays patient's own total visits, admissions, allergies, ongoing treatments, chronological medical history, notifications, and inline preview/download of **published** medical reports.
-5. **CareGap AI (`/caregap`)**
-   - Detects post-discharge care gaps, tracks overdue follow-up tasks, runs periodic background checks (`care_gap_scheduler.py`), and dispatches in-app notifications.
-6. **Pharmacy & Tablets (`/pharmacy`)**
+5. **CareGap AI & Post-Discharge Diet Plans (`/caregap`)**
+   - Detects post-discharge care gaps, tracks overdue follow-up tasks, runs periodic background checks (`care_gap_scheduler.py`), and dispatches in-app notifications (with 15-second live polling and click-to-navigate alert bell).
+   - **Disease-Based Post-Discharge Diet Plans**: Creating a discharge follow-up plan or running a CareGap scan automatically generates a tailored recovery diet plan (recommended foods, foods to avoid, and meal/hydration tips) based on the patient's primary condition (Cardiovascular/Heart Failure, Diabetes/Endocrine, Renal/Kidney, Respiratory/COPD, Post-Surgical, Infectious/Sepsis, or general discharge).
+6. **Weekly Call List (`/call-list`)**
+   - Refreshes automatically on the latest 7-day discharge window.
+   - **Page 1** prioritizes **Critical & High** risk patients (`>= 60%`) only; **Page 2** displays the secondary High/Moderate follow-up list; Low-risk records (`< 30%`) are separated into the Normal Records section.
+7. **Emergency Overflow Queue (`/emergencies`)**
+   - Independent from the Weekly Top-50 routine cap so acute cases are never rejected. Supports new/existing patient registration, clinical triage assessment, workload-aware staff assignment, escalation, resolution, and live multi-field filtering (search, priority, status, department, staff, date range).
+8. **Pharmacy & Tablets (`/pharmacy`)**
    - MongoDB-backed medicine catalog (`medication_catalog`), batch inventory adjustments, patient cart & automatic INR billing, Razorpay checkout/webhook verification, manual payment completion, and printable receipts.
-7. **Appointments (`/appointments`)**
-   - Cal.com integration (`BookAppointmentModal` & `/appointments`) with webhook sync and patient-level appointment tracking.
-8. **H3 Competition (`/competition-h3`)**
+9. **H3 Competition (`/competition-h3`)**
    - Sync H3 pipeline outputs to MongoDB, inspect **Monday Morning Call List (Max 50 / Week)**, jump directly to **AI Risk & Priority** (full list or per-patient), inspect SHAP drivers, fairness audits, and export weekly CSV reports.
-9. **Monitoring, Feedback & Admin (`/monitoring`, `/admin`)**
-   - Score histograms, daily prediction trends, evaluation & fairness reports, model version lifecycle (`draft` → `active` → `deprecated` → `archived`), prediction feedback workflow, data import jobs, staff user management, and audit log viewer.
+10. **Monitoring, Feedback & Admin (`/monitoring`, `/admin`)**
+    - Personalized `Good Morning, Dr. {name}` dashboard greeting, score histograms, daily prediction trends, evaluation & fairness reports, model version lifecycle (`draft` → `active` → `deprecated` → `archived`), prediction feedback workflow, data import jobs, staff user management, and audit log viewer.
 
 ---
 
@@ -130,14 +136,16 @@ Outreach capacity is modeled at **50 calls/week** (**2 Nurses [20 each] + 1 Phar
 
 - **Stack**: Next.js `16.4.6` (App Router, Turbopack), React `19`, TypeScript `5.7.3`, SWR `2.5.1`, Lucide icons, Tailwind CSS v4 + custom design tokens in [app/globals.css](file:///f:/Vasant/Readmit-AI/Readmit-frontend/app/globals.css).
 - **Scripts** (`package.json`): `dev`, `build`, `start`, `lint`, `typecheck` (`tsc --noEmit`).
-- **Component Files**:
+- **Component & Utility Files**:
   - [components/readmit-app.tsx](file:///f:/Vasant/Readmit-AI/Readmit-frontend/components/readmit-app.tsx)
   - [components/ai-prioritization-view.tsx](file:///f:/Vasant/Readmit-AI/Readmit-frontend/components/ai-prioritization-view.tsx)
+  - [components/emergency-queue-view.tsx](file:///f:/Vasant/Readmit-AI/Readmit-frontend/components/emergency-queue-view.tsx)
   - [components/patient-contact-card.tsx](file:///f:/Vasant/Readmit-AI/Readmit-frontend/components/patient-contact-card.tsx)
   - [components/competition-h3-view.tsx](file:///f:/Vasant/Readmit-AI/Readmit-frontend/components/competition-h3-view.tsx)
-  - [components/appointments-view.tsx](file:///f:/Vasant/Readmit-AI/Readmit-frontend/components/appointments-view.tsx)
   - [components/medical-reports-view.tsx](file:///f:/Vasant/Readmit-AI/Readmit-frontend/components/medical-reports-view.tsx)
+  - [components/ui/risk-meter.tsx](file:///f:/Vasant/Readmit-AI/Readmit-frontend/components/ui/risk-meter.tsx)
   - [components/ui/button.tsx](file:///f:/Vasant/Readmit-AI/Readmit-frontend/components/ui/button.tsx)
+  - [lib/clinical-formatters.ts](file:///f:/Vasant/Readmit-AI/Readmit-frontend/lib/clinical-formatters.ts)
 
 ---
 

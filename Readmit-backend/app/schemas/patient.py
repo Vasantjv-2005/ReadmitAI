@@ -113,6 +113,16 @@ class PatientCreateRequest(BaseModel):
         return _validate_photo_value(value)
 
 
+class PatientContactUpdateRequest(BaseModel):
+    primary_phone: str | None = Field(default=None, max_length=32)
+    alternate_phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=160)
+    emergency_contact_name: str | None = Field(default=None, max_length=100)
+    emergency_contact_phone: str | None = Field(default=None, max_length=32)
+    emergency_contact_relation: str | None = Field(default=None, max_length=60)
+    current_address: str | None = Field(default=None, max_length=300)
+
+
 class PatientUpdateRequest(BaseModel):
     patient_name: str | None = Field(default=None, min_length=2, max_length=100)
     patient_photo: str | None = Field(default=None, max_length=2_000_000)

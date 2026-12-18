@@ -18,6 +18,12 @@ class CallListResponse(BaseModel):
     synthetic_data: bool
     data_notice: str
     items: list[CallListItem]
+    page: int = 1
+    total_pages: int = 1
+    total_eligible: int = 0
+    week_start: str | None = None
+    week_end: str | None = None
+    tier_label: str | None = None
 
 
 class NormalRecordItem(BaseModel):

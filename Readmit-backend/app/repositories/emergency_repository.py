@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -101,22 +102,25 @@ def list_emergency_cases(
         query["clinical_priority"] = priority
     if assigned_to:
         query["assigned_to"] = assigned_to
-    if department:
-        query["assigned_department"] = department
+    if department and department.strip():
+        query["assigned_department"] = {"$regex": re.escape(department.strip()), "$options": "i"}
     if date_from or date_to:
         dt_q: dict = {}
         if date_from:
             dt_q["$gte"] = date_from
         if date_to:
-            dt_q["$lte"] = f"{date_to}T23:59:59"
+            dt_q["$lte"] = f"{date_to}T23:59:59.999999"
         query["reported_at"] = dt_q
     if search and search.strip():
-        q = search.strip()
+        q = re.escape(search.strip())
         query["$or"] = [
             {"case_id": {"$regex": q, "$options": "i"}},
             {"patient_id": {"$regex": q, "$options": "i"}},
             {"patient_name": {"$regex": q, "$options": "i"}},
             {"reported_reason": {"$regex": q, "$options": "i"}},
+            {"reporter_name": {"$regex": q, "$options": "i"}},
+            {"assigned_to_name": {"$regex": q, "$options": "i"}},
+            {"assigned_department": {"$regex": q, "$options": "i"}},
         ]
 
     return list(

@@ -6,11 +6,11 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { Activity, AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, FileChartColumn, FileText, Gauge, HeartPulse, LayoutDashboard, LogOut, Menu, MessageSquareText, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sparkles, Stethoscope, Upload, Users, X } from 'lucide-react'
 import { CompetitionH3View, H3Patient360View } from './competition-h3-view'
-import { AppointmentsPage } from './appointments-view'
 import { PatientMedicalReportsPage, StaffMedicalReportsSection } from './medical-reports-view'
 import { AiPrioritizationView } from './ai-prioritization-view'
 import { EmergencyQueueView } from './emergency-queue-view'
 import { PatientContactCard } from './patient-contact-card'
+import { RiskMeterBar } from './ui/risk-meter'
 
 type Role = 'admin' | 'clinician' | 'care_team' | 'nurse' | 'pharmacist' | 'patient'
 type Staff = { id?: string; name?: string; full_name?: string; email?: string; email_normalized?: string; role: Role; hospital_name?: string | null; patient_id?: string | null }
@@ -35,7 +35,6 @@ const navItems: { label: string; href: string; icon: React.ElementType; roles: r
   { label: 'Pharmacy & Tablets', href: '/pharmacy', icon: HeartPulse, roles: ['admin', 'pharmacist', 'clinician'] },
   { label: 'Weekly call list', href: '/call-list', icon: ClipboardList, roles: ['admin', 'clinician', 'care_team', 'nurse'] },
   { label: 'Interventions & outcomes', href: '/interventions', icon: HeartPulse, roles: ['admin', 'clinician', 'care_team', 'nurse'] },
-  { label: 'Appointments', href: '/appointments', icon: CalendarDays, roles: ['admin', 'clinician', 'care_team', 'nurse'] },
   { label: 'My Medical Reports', href: '/my-reports', icon: FileText, roles: ['patient'] },
   { label: 'Monitoring & reports', href: '/monitoring', icon: FileChartColumn, roles: ['admin', 'clinician'] },
   { label: 'Admin console', href: '/admin', icon: ShieldCheck, roles: ['admin'] },
@@ -132,7 +131,8 @@ export default function ReadmitApp() {
   const isRegister = pathname === '/register'
   const isAuthPage = isLogin || isRegister
   const { data: staff, isLoading: authLoading, error: authError } = useSWR<Staff>(isAuthPage ? null : '/api/auth/me', (url: string) => api<Staff>(url), { revalidateOnFocus: false, shouldRetryOnError: false })
-  const { data: notifications, mutate: mutateNotifs } = useSWR<any[]>(!isAuthPage && staff ? '/api/notifications?limit=25' : null, (url: string) => api<any[]>(url), { revalidateOnFocus: false, shouldRetryOnError: false })
+  // Poll CareGap and emergency alerts every 15s and on window focus so the bell badge stays current
+  const { data: notifications, mutate: mutateNotifs } = useSWR<any[]>(!isAuthPage && staff ? '/api/notifications?limit=25' : null, (url: string) => api<any[]>(url), { refreshInterval: 15000, revalidateOnFocus: true, shouldRetryOnError: false })
   const [notifOpen, setNotifOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [mobileMenu, setMobileMenu] = useState(false)
@@ -241,11 +241,24 @@ export default function ReadmitApp() {
                 <button type="button" className="small-action" onClick={async () => { try { await api('/api/notifications/read-all', { method: 'POST' }); await mutateNotifs() } catch { } }}>Mark all read</button>
               </div>
               {asList<any>(notifications).length ? asList<any>(notifications).map((n: any) => (
-                <div key={n.notification_id} className={`notif-item ${n.is_read ? '' : 'unread'}`}>
+                <div
+                  key={n.notification_id}
+                  className={`notif-item ${n.is_read ? '' : 'unread'}`}
+                  style={{ cursor: 'pointer' }}
+                  onClick={async () => {
+                    if (!n.is_read) {
+                      try { await api(`/api/notifications/${encodeURIComponent(n.notification_id)}/read`, { method: 'POST' }); await mutateNotifs() } catch { }
+                    }
+                    setNotifOpen(false)
+                    if (String(n.category || '').startsWith('emergency')) router.push('/emergencies')
+                    else if (n.patient_id) router.push(`/patients/${encodeURIComponent(n.patient_id)}`)
+                    else router.push('/caregap')
+                  }}
+                >
                   <p>{n.message}</p>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <small>{dateLabel(n.created_at)}</small>
-                    {!n.is_read && <button type="button" className="small-action" onClick={async () => { try { await api(`/api/notifications/${encodeURIComponent(n.notification_id)}/read`, { method: 'POST' }); await mutateNotifs() } catch { } }}>Mark read</button>}
+                    {!n.is_read && <button type="button" className="small-action" onClick={async (e) => { e.stopPropagation(); try { await api(`/api/notifications/${encodeURIComponent(n.notification_id)}/read`, { method: 'POST' }); await mutateNotifs() } catch { } }}>Mark read</button>}
                   </div>
                 </div>
               )) : <p style={{ fontSize: '13px', color: 'var(--muted)' }}>No CareGap alerts right now.</p>}
@@ -361,7 +374,7 @@ function RegisterPage({ name, email, password, role, hospitalName, patientId, se
 }
 
     function PageContent({ path, role, staff, onToast, apiError }: { path: string; role: Role; staff: Staff; onToast: (v: string) => void; apiError: string }) {
-      if (path === '/emergencies') return ['admin', 'clinician', 'care_team', 'nurse'].includes(role) ? <EmergencyQueueView api={api} role={role} onToast={onToast} /> : <AccessDenied />
+      if (path === '/emergencies') return ['admin', 'clinician', 'care_team', 'nurse'].includes(role) ? <EmergencyQueueView api={api} role={role} onToast={onToast} onNotificationsChanged={() => void mutate('/api/notifications?limit=25')} /> : <AccessDenied />
       if (path === '/ai-prioritization') return ['admin', 'clinician', 'care_team', 'nurse'].includes(role) ? <AiPrioritizationView api={api} onToast={onToast} /> : <AccessDenied />
       if (path === '/predict') return <PredictionPage onToast={onToast} />
       if (path === '/patients') return <PatientsPage role={role} onToast={onToast} />
@@ -375,7 +388,6 @@ function RegisterPage({ name, email, password, role, hospitalName, patientId, se
       }
       if (path === '/call-list') return <CallListPage role={role} onToast={onToast} />
       if (path === '/interventions') return <InterventionsPage role={role} onToast={onToast} />
-      if (path === '/appointments') return ['admin', 'clinician', 'care_team', 'nurse'].includes(role) ? <AppointmentsPage api={api} role={role as 'admin' | 'clinician' | 'care_team'} onToast={onToast} /> : <AccessDenied />
       if (path === '/my-reports') return role === 'patient' ? <PatientMedicalReportsPage onToast={onToast} patientName={staff.name || staff.full_name} patientId={staff.patient_id} /> : <AccessDenied />
       if (path === '/monitoring') return <MonitoringPage role={role} onToast={onToast} />
       if (path === '/competition-h3') return ['admin', 'clinician', 'care_team'].includes(role) ? <CompetitionH3View api={api} role={role as 'admin' | 'clinician' | 'care_team'} onToast={onToast} /> : <AccessDenied />
@@ -413,7 +425,9 @@ function RegisterPage({ name, email, password, role, hospitalName, patientId, se
       const outcomeByStatus = (outcomeData?.by_status as Record<string, number> | undefined) || {}
       const callRows = asList<Patient>(callData).slice(0, 5)
       const quickLinks = navItems.filter((item) => item.href !== '/' && item.roles.includes(role)).slice(0, 4)
-      const greeting = `Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${name.split(' ')[0]}`
+      // Normalize staff name so "Dr." is not duplicated or truncated on space-split
+      const cleanName = name.replace(/^(dr\.?\s*)+/i, '').trim() || 'Clinician'
+      const greeting = `Good Morning, Dr. ${cleanName}`
       return <>
         <ErrorBanner error={apiError} />
         <section className="clinic-hero">
@@ -625,7 +639,7 @@ function RegisterPage({ name, email, password, role, hospitalName, patientId, se
         </section>
       </>
     }
-    function RiskMeter({ value }: { value: unknown }) { const pct = typeof value === 'number' ? Math.round(value * (value <= 1 ? 100 : 1)) : null; const tone = pct === null ? '' : pct >= 80 ? 'risk-critical' : pct >= 60 ? 'risk-high' : pct >= 30 ? 'risk-moderate' : 'risk-low'; const label = pct === null ? '' : pct >= 80 ? 'Critical' : pct >= 60 ? 'High' : pct >= 30 ? 'Moderate' : 'Low'; return <div className="risk-meter"><div className="risk-track"><span className={tone} style={{ width: `${Math.max(pct || 0, 3)}%` }} /></div><b className={`tabular ${tone}`}>{pct === null ? '—' : `${pct}%`}</b>{label && <span className={`risk-band-label ${tone}`}>{label}</span>}</div> }
+    function RiskMeter({ value }: { value: unknown }) { return <RiskMeterBar value={value} /> }
     function OutcomeBar({ label, value, tint }: { label: string; value: unknown; tint: string }) { return <div className="outcome-row"><span>{label}</span><div className="outcome-track"><i className={tint} style={{ width: typeof value === 'number' ? `${Math.min(value, 100)}%` : '0%' }} /></div><b className="tabular">{number(value)}</b></div> }
 
     function PatientsPage({ role, onToast }: { role: Role; onToast: (v: string) => void }) {
@@ -1023,6 +1037,30 @@ function RegisterPage({ name, email, password, role, hospitalName, patientId, se
                 </section>
               </div>
 
+              {asList<any>(cgData.discharge_plans).some((pl: any) => pl.diet_plan) && <section className="surface-card full-card" style={{ marginTop: '16px' }}>
+                <div className="section-heading"><div><div className="eyebrow">DISEASE-BASED NUTRITION GUIDANCE</div><h3>Post-Discharge Diet Plan</h3></div></div>
+                {asList<any>(cgData.discharge_plans).filter((pl: any) => pl.diet_plan).slice(0, 1).map((pl: any) => {
+                  const dp = pl.diet_plan;
+                  return <div key={pl.plan_id} style={{ marginTop: '10px', padding: '14px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #dbeafe' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+                      <b>{dp.plan_title}</b>
+                      <span className="status-pill status-completed">{dp.condition || pl.disease_type || 'General Discharge'}</span>
+                    </div>
+                    <div className="overview-grid">
+                      <div>
+                        <small style={{ color: '#15803d', fontWeight: 700 }}>Recommended Foods</small>
+                        <ul style={{ margin: '6px 0 0', paddingLeft: '18px', fontSize: '13px' }}>{asList<string>(dp.foods_to_eat).map((item, idx) => <li key={idx}>{item}</li>)}</ul>
+                      </div>
+                      <div>
+                        <small style={{ color: '#b91c1c', fontWeight: 700 }}>Foods to Avoid</small>
+                        <ul style={{ margin: '6px 0 0', paddingLeft: '18px', fontSize: '13px' }}>{asList<string>(dp.foods_to_avoid).map((item, idx) => <li key={idx}>{item}</li>)}</ul>
+                      </div>
+                    </div>
+                    {dp.hydration_and_meal_tips && <p style={{ marginTop: '10px', marginBottom: 0, fontSize: '13px', color: 'var(--muted)' }}><b>Meal &amp; Hydration Guidance:</b> {dp.hydration_and_meal_tips}</p>}
+                  </div>;
+                })}
+              </section>}
+
               {asList<any>(cgData.repeated_gap_categories).length > 0 && <section className="surface-card full-card" style={{ marginTop: '16px' }}>
                 <div className="section-heading"><div><div className="eyebrow">HISTORICAL ANALYSIS</div><h3>Repeated care gaps across discharge episodes</h3></div></div>
                 <div className="outcome-bars">{asList<any>(cgData.repeated_gap_categories).map((r: any) => <OutcomeBar key={r.gap_category} label={String(r.gap_category).replaceAll('_', ' ')} value={r.episode_count} tint="amber" />)}</div>
@@ -1093,13 +1131,15 @@ function RegisterPage({ name, email, password, role, hospitalName, patientId, se
     const interventionStatusTransitions: Record<string, string[]> = { pending: ['in_progress', 'completed', 'unreachable', 'cancelled'], in_progress: ['completed', 'unreachable', 'cancelled'], unreachable: ['in_progress', 'completed', 'cancelled'], completed: [], cancelled: [] }
     const interventionOutcomes = ['follow_up_scheduled', 'patient_reached_adherent', 'barriers_identified', 'declined_follow_up', 'unable_to_reach', 'cancelled_other']
 
+    // Weekly Call List: Page 1 prioritizes Critical & High risk only; Page 2 shows the secondary follow-up list
     function CallListPage({ role, onToast }: { role: Role; onToast: (v: string) => void }) {
-      const { data, loading, error, reload } = useApiData<unknown>('/api/prioritization/weekly-call-list'); const rows = asList<Patient>(data); const { data: normalData, loading: normalLoading, reload: reloadNormal } = useApiData<unknown>('/api/prioritization/normal-records'); const normalRows = asList<any>(normalData); const [search, setSearch] = useState(''); const [selected, setSelected] = useState<Patient | null>(null); const [history, setHistory] = useState<unknown[]>([]); const [historyError, setHistoryError] = useState(''); const [editingHistory, setEditingHistory] = useState<any>(null);
-      const filtered = rows.filter(r => r.patient_id?.toLowerCase().includes(search.trim().toLowerCase())).slice(0, 50)
+      const [page, setPage] = useState(1);
+      const { data, loading, error, reload } = useApiData<any>(`/api/prioritization/weekly-call-list?page=${page}`); const rows = asList<Patient>(data); const totalPages = Math.max(1, Number((data as any)?.total_pages || 1)); const weekLabel = (data as any)?.week_start && (data as any)?.week_end ? `${dateLabel((data as any).week_start)} – ${dateLabel((data as any).week_end)}` : 'Latest 7-day cycle'; const tierLabel = (data as any)?.tier_label || (page === 1 ? 'Week 1 · Critical & High Priority' : 'Second List · Next Priority'); const { data: normalData, loading: normalLoading, reload: reloadNormal } = useApiData<unknown>('/api/prioritization/normal-records'); const normalRows = asList<any>(normalData); const [search, setSearch] = useState(''); const [selected, setSelected] = useState<Patient | null>(null); const [history, setHistory] = useState<unknown[]>([]); const [historyError, setHistoryError] = useState(''); const [editingHistory, setEditingHistory] = useState<any>(null);
+      const filtered = rows.filter(r => (r.patient_id?.toLowerCase().includes(search.trim().toLowerCase()) || r.patient_name?.toLowerCase().includes(search.trim().toLowerCase()))).slice(0, 50)
       async function openPatient(patient: Patient) { setSelected(patient); setHistory([]); setHistoryError(''); try { setHistory(asList(await api<unknown>(`/api/interventions/history/${encodeURIComponent(patient.patient_id)}`))) } catch (e) { setHistoryError(e instanceof Error ? e.message : 'Unable to load history.') } }
       async function createIntervention(e: React.FormEvent<HTMLFormElement>) { e.preventDefault(); const form = new FormData(e.currentTarget); const notesVal = String(form.get('notes') || '').trim(); try { await api('/api/interventions', { method: 'POST', body: JSON.stringify({ patient_id: selected?.patient_id, discharge_date: selected?.discharge_date, intervention_type: form.get('intervention_type'), status: 'pending', ...(notesVal ? { notes: notesVal } : {}) }) }); onToast('Intervention created.'); e.currentTarget.reset(); if (selected) void openPatient(selected); reload() } catch (err) { onToast(err instanceof Error ? err.message : 'Unable to save intervention.') } }
       async function updateDrawerIntervention(e: React.FormEvent<HTMLFormElement>) { e.preventDefault(); if (!editingHistory?.id) return; const form = new FormData(e.currentTarget); const outcomeVal = String(form.get('outcome') || '').trim(); const compDate = String(form.get('completion_date') || '').trim(); const notesVal = String(form.get('notes') || '').trim(); try { await api(`/api/interventions/${encodeURIComponent(editingHistory.id)}`, { method: 'PATCH', body: JSON.stringify({ status: form.get('status'), ...(outcomeVal ? { outcome: outcomeVal } : {}), ...(compDate ? { completion_date: compDate } : {}), ...(notesVal ? { notes: notesVal } : {}) }) }); setEditingHistory(null); onToast('Intervention updated.'); if (selected) void openPatient(selected); reload() } catch (err) { onToast(err instanceof Error ? err.message : 'Unable to update intervention.') } }
-      return <><PageHeading eyebrow="CARE COORDINATION" title="Weekly call list" description="Prioritized follow-ups to help your team coordinate care." action={<button className="secondary-button" onClick={() => { reload(); reloadNormal() }}><Activity />Refresh list</button>} /><div className="notice-callout"><AlertCircle /><span>Risk scores are model estimates—not diagnoses. Use professional judgment and established care protocols.</span></div><ErrorBanner error={error} retry={reload} /><section className="surface-card full-card"><div className="list-toolbar"><div><h2>Priority patients <span className="count-badge">{loading ? '…' : Math.min(rows.length, 50)}</span></h2><p>Top 50 records from your weekly prioritization.</p></div><div className="filter-controls"><label className="search-box"><Search /><input aria-label="Search patient references" placeholder="Search patient reference" value={search} onChange={e => setSearch(e.target.value)} /></label></div></div><div className="table-wrap"><table><thead><tr><th>Rank</th><th>Patient reference</th><th>Disease type</th><th>Discharge date</th><th>30-day estimated risk</th><th /></tr></thead><tbody>{filtered.map((row, i) => <tr key={row.patient_id || i} onClick={() => void openPatient(row)} className="clickable-row"><td><span className="rank-pill">{row.rank ?? i + 1}</span></td><td><Link className="patient-link" href={`/patients/${encodeURIComponent(row.patient_id)}`}>{row.patient_name || row.patient_id || '—'}</Link><small className="table-sub">{row.patient_id || '—'}</small></td><td>{row.disease_type || 'General synthetic'}</td><td>{dateLabel(row.discharge_date)}</td><td><RiskMeter value={row.probability ?? row.readmission_probability ?? row.risk_probability ?? row.risk_score} /></td><td><div className="admin-row-actions"><ChevronRight className="row-chevron" /></div></td></tr>)}</tbody></table>{loading && <div className="table-loading"><div /><div /><div /></div>}{!loading && !filtered.length && <EmptyState title={error ? 'Could not load the call list' : search ? 'No matching patient references' : 'No priority records returned'} detail={error ? 'Try again when the service is available.' : 'The backend did not return any records for this list.'} icon={ClipboardList} />}</div><div className="table-footer"><span>Showing {filtered.length} of up to 50 ranked records</span><span className="pagination"><button aria-label="Previous page" disabled><ChevronLeft /></button><b>1</b><button aria-label="Next page" disabled><ChevronRight /></button></span></div></section>
+      return <><PageHeading eyebrow="CARE COORDINATION" title="Weekly call list" description={`Prioritized follow-ups (${weekLabel} · refreshes weekly). Page 1 calls Critical & High risk only; Page 2 shows the secondary follow-up list.`} action={<button className="secondary-button" onClick={() => { reload(); reloadNormal() }}><Activity />Refresh list</button>} /><div className="notice-callout"><AlertCircle /><span>Risk scores are model estimates—not diagnoses. Use professional judgment and established care protocols.</span></div><ErrorBanner error={error} retry={reload} /><section className="surface-card full-card"><div className="list-toolbar"><div><h2>Priority patients <span className="count-badge">{loading ? '…' : rows.length}</span></h2><p>{tierLabel} · {weekLabel}</p></div><div className="filter-controls"><label className="search-box"><Search /><input aria-label="Search patient references" placeholder="Search patient reference" value={search} onChange={e => setSearch(e.target.value)} /></label></div></div><div className="table-wrap"><table><thead><tr><th>Rank</th><th>Patient reference</th><th>Disease type</th><th>Discharge date</th><th>30-day estimated risk</th><th /></tr></thead><tbody>{filtered.map((row, i) => <tr key={row.patient_id || i} onClick={() => void openPatient(row)} className="clickable-row"><td><span className="rank-pill">{row.rank ?? i + 1}</span></td><td><Link className="patient-link" href={`/patients/${encodeURIComponent(row.patient_id)}`}>{row.patient_name || row.patient_id || '—'}</Link><small className="table-sub">{row.patient_id || '—'}</small></td><td>{row.disease_type || 'General synthetic'}</td><td>{dateLabel(row.discharge_date)}</td><td><RiskMeter value={row.probability ?? row.readmission_probability ?? row.risk_probability ?? row.risk_score} /></td><td><div className="admin-row-actions"><ChevronRight className="row-chevron" /></div></td></tr>)}</tbody></table>{loading && <div className="table-loading"><div /><div /><div /></div>}{!loading && !filtered.length && <EmptyState title={error ? 'Could not load the call list' : search ? 'No matching patient references' : page === 1 ? 'No Critical or High risk patients this week' : 'No secondary patients on this page'} detail={error ? 'Try again when the service is available.' : 'Try switching pages or refreshing the weekly list.'} icon={ClipboardList} />}</div><div className="table-footer"><span>Showing {filtered.length} records · Page {page} of {totalPages}</span><span className="pagination"><button aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}><ChevronLeft /></button><b>{page} / {totalPages}</b><button aria-label="Next page" disabled={page >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}><ChevronRight /></button></span></div></section>
         <section className="surface-card full-card" style={{ marginTop: '1.25rem' }}><div className="list-toolbar"><div><h2>Normal records (&lt; 30% risk) <span className="count-badge">{normalLoading ? '…' : normalRows.length}</span></h2><p>Synthetic predictions and 7-day records below 30% estimated readmission risk.</p></div></div><div className="table-wrap"><table><thead><tr><th>Patient name</th><th>Reference</th><th>Disease type</th><th>Source</th><th>Date</th><th>Estimated risk</th></tr></thead><tbody>{normalRows.map((row: any, i: number) => <tr key={`${row.patient_id}-${i}`}><td><span className="patient-link">{row.patient_name || 'Synthetic Estimate'}</span></td><td>{row.patient_id || '—'}</td><td>{row.disease_type || 'General synthetic'}</td><td>{String(row.source || '—').replaceAll('_', ' ')}</td><td>{dateLabel(row.discharge_date)}</td><td><RiskMeter value={row.probability} /></td></tr>)}</tbody></table>{!normalLoading && !normalRows.length && <EmptyState title="No normal records below 30%" detail="Predictions scoring below 30% will appear here." icon={Check} />}</div></section>{selected && <div className="drawer-overlay" onClick={() => setSelected(null)}><aside className="patient-drawer" onClick={e => e.stopPropagation()}><div className="drawer-head"><div><div className="eyebrow">PATIENT REFERENCE</div><h2>{selected.patient_name || selected.patient_id}</h2><p>Rank #{selected.rank} · {selected.disease_type || 'General synthetic'} · Discharged {dateLabel(selected.discharge_date)}</p></div><div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}><button className="icon-button" aria-label="Close patient details" onClick={() => setSelected(null)}><X /></button></div></div><div className="drawer-risk"><div><span>Estimated 30-day risk</span><b className="tabular">{percent(selected.probability ?? selected.readmission_probability ?? selected.risk_probability ?? selected.risk_score)}</b></div><RiskMeter value={selected.probability ?? selected.readmission_probability ?? selected.risk_probability ?? selected.risk_score} /><p>Model estimate for follow-up prioritization only. Not a clinical diagnosis.</p></div><div className="drawer-section"><div className="drawer-section-title"><h3>Intervention history</h3><span>{history.length} records</span></div><ErrorBanner error={historyError} />{history.map((item: any, index) => <div className="history-item" key={item.id || index}><span className="history-dot" /><div><b>{String(item.intervention_type || 'Care follow-up').replaceAll('_', ' ')}</b><span className={`status-pill status-${item.status || 'pending'}`}>{item.status || 'recorded'}</span><p>{item.notes || item.outcome || 'No additional notes.'}</p><small>{dateLabel(item.created_at || item.completion_date)}</small>{['admin', 'care_team'].includes(role) && item.id && <button type="button" className="small-action" onClick={() => setEditingHistory(item)}>Update intervention</button>}</div></div>)}{!history.length && !historyError && <p className="inline-empty">No intervention history returned.</p>}{editingHistory && ['admin', 'care_team'].includes(role) && <form className="stack-form drawer-edit-form" onSubmit={updateDrawerIntervention}><div className="drawer-section-title"><h3>Update intervention</h3><button type="button" className="icon-button" aria-label="Cancel intervention edit" onClick={() => setEditingHistory(null)}><X /></button></div><label>Status<select name="status" defaultValue={editingHistory.status || 'pending'}>{[editingHistory.status || 'pending', ...(interventionStatusTransitions[editingHistory.status || 'pending'] || [])].filter((value, index, array) => array.indexOf(value) === index).map(value => <option key={value} value={value}>{value.replaceAll('_', ' ')}</option>)}</select></label><label>Outcome (required when completed)<select name="outcome" defaultValue={editingHistory.outcome || ''}><option value="">None</option>{interventionOutcomes.map(o => <option key={o} value={o}>{o.replaceAll('_', ' ')}</option>)}</select></label><label>Completion date (required when completed)<input name="completion_date" type="date" defaultValue={editingHistory.completion_date?.slice(0, 10) || ''} /></label><label>Notes <span className="label-hint">No personal health information</span><textarea name="notes" defaultValue={editingHistory.notes || ''} maxLength={300} rows={3} /></label><button className="primary-button" type="submit"><Check />Save update</button></form>}</div>{['admin', 'care_team'].includes(role) && <div className="drawer-section"><h3>Record an intervention</h3><form className="stack-form" onSubmit={createIntervention}><label>Intervention type<select name="intervention_type" required><option value="">Choose a type</option><option value="phone_call">Phone call</option><option value="follow_up_scheduling">Follow-up scheduling</option><option value="medication_reconciliation">Medication reconciliation</option><option value="home_health_referral">Home health referral</option></select></label><label>Notes <span className="label-hint">No personal health information</span><textarea name="notes" maxLength={300} rows={3} placeholder="Brief coordination note" /></label><button className="primary-button" type="submit"><Plus />Create intervention</button></form></div>}</aside></div>}</>
     }
 
@@ -1330,11 +1370,14 @@ function RegisterPage({ name, email, password, role, hospitalName, patientId, se
       const unassignedTasks = asList<any>(overdueData?.unassigned_tasks);
       const gapTrends = asList<any>(trendsData?.care_gap_trends);
 
+      const dietPlans = asList<any>(overview?.patient_diet_plans);
+
       async function runScan() {
         setBusy(true);
         try {
           const res = await api<any>('/api/care-gaps/detect', { method: 'POST' });
           setRefresh(r => r + 1);
+          void mutate('/api/notifications?limit=25');
           onToast(`CareGap scan complete: ${res.gaps_created} new gap(s), ${res.newly_overdue_tasks} newly overdue task(s).`);
         } catch (e) { onToast(e instanceof Error ? e.message : 'CareGap scan failed.'); }
         finally { setBusy(false); }
@@ -1413,6 +1456,31 @@ function RegisterPage({ name, email, password, role, hospitalName, patientId, se
           })() : <EmptyState title="No open care gaps" detail="Run CareGap scan or create discharge follow-up plans in Patient 360°." icon={Check} />}
         </section>
 
+        <section className="surface-card full-card" style={{ marginBottom: '18px' }}>
+          <div className="section-heading"><div><div className="eyebrow">POST-DISCHARGE NUTRITION &amp; FOLLOW-UP PLANS</div><h2>Patient Diet &amp; Follow-up Plans <span className="count-badge">{dietPlans.length}</span></h2><p>Automatically generated per patient based on their primary disease when creating a follow-up plan or running CareGap scan.</p></div></div>
+          {dietPlans.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '14px', marginTop: '14px' }}>
+            {dietPlans.map((item: any) => {
+              const dp = item.diet_plan || {};
+              return <div key={item.plan_id} style={{ border: '1px solid #dbeafe', borderRadius: '14px', padding: '16px', background: '#f8fafc' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
+                  <div>
+                    <Link className="patient-link" href={`/patients/${encodeURIComponent(item.patient_id)}`} style={{ fontSize: '15px' }}>{item.patient_name || item.patient_id}</Link>
+                    <small className="table-sub" style={{ display: 'block' }}>{item.disease_type || dp.condition || 'General Discharge'} · Due {dateLabel(item.followup_due_date)}</small>
+                  </div>
+                  <span className="status-pill status-completed">{dp.plan_title || 'Recovery Diet'}</span>
+                </div>
+                <div style={{ marginTop: '10px', fontSize: '12.5px' }}>
+                  <b style={{ color: '#15803d' }}>Eat:</b>
+                  <ul style={{ margin: '4px 0 8px', paddingLeft: '16px' }}>{asList<string>(dp.foods_to_eat).map((f, i) => <li key={i}>{f}</li>)}</ul>
+                  <b style={{ color: '#b91c1c' }}>Avoid:</b>
+                  <ul style={{ margin: '4px 0 8px', paddingLeft: '16px' }}>{asList<string>(dp.foods_to_avoid).map((f, i) => <li key={i}>{f}</li>)}</ul>
+                  {dp.hydration_and_meal_tips && <p style={{ margin: 0, color: 'var(--muted)' }}><b>Tips:</b> {dp.hydration_and_meal_tips}</p>}
+                </div>
+              </div>;
+            })}
+          </div> : <EmptyState title="No follow-up & diet plans yet" detail="Click Create follow-up plan or Run CareGap scan to generate disease-specific diet plans." icon={HeartPulse} />}
+        </section>
+
         <div className="overview-grid">
           <section className="surface-card call-card">
             <div className="section-heading"><div><div className="eyebrow">OVERDUE &amp; UPCOMING</div><h2>Overdue follow-up tasks ({overdueTasks.length})</h2></div></div>
@@ -1438,7 +1506,7 @@ function RegisterPage({ name, email, password, role, hospitalName, patientId, se
             {resolvedHistory.length ? <div className="table-wrap"><table><thead><tr><th>Patient</th><th>Category</th><th>Resolved</th></tr></thead><tbody>{resolvedHistory.slice(0, 10).map((g: any) => <tr key={g.gap_id}><td><Link className="patient-link" href={`/patients/${encodeURIComponent(g.patient_id)}`}>{g.patient_name || g.patient_id}</Link></td><td>{String(g.gap_category).replaceAll('_', ' ')}</td><td>{dateLabel(g.resolution_date)}</td></tr>)}</tbody></table></div> : <EmptyState title="No resolved gaps yet" detail="Resolved care gaps will appear here." icon={Check} />}
           </section>
         </div>}
-        {showCreatePlan && <div className="modal-backdrop" onClick={() => setShowCreatePlan(false)}><section className="edit-modal" onClick={e => e.stopPropagation()}><div className="drawer-head"><div><div className="eyebrow">CAREGAP AI</div><h2>Create discharge follow-up plan</h2></div><button className="icon-button" aria-label="Close" onClick={() => setShowCreatePlan(false)}><X /></button></div><form className="stack-form" onSubmit={async e => { e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); const ptId = String(f.get('patient_id') || ''); try { await api('/api/discharge-followups', { method: 'POST', body: JSON.stringify({ patient_id: ptId, discharge_date: f.get('discharge_date'), followup_due_date: f.get('followup_due_date'), assigned_staff_id: staff.id || null, notes: String(f.get('notes') || '').trim() || null }) }); setShowCreatePlan(false); setRefresh(r => r + 1); onToast('Discharge follow-up plan created. Click Run CareGap scan to detect gaps.') } catch (err) { onToast(err instanceof Error ? err.message : 'Could not create plan.') } finally { setBusy(false) } }}><label>Patient<select name="patient_id" required defaultValue="">{!patientOptions.length && <option value="">Loading patients…</option>}{patientOptions.length > 0 && <option value="" disabled>Select a patient…</option>}{patientOptions.map((pt: any) => <option key={pt.patient_id} value={pt.patient_id}>{pt.patient_name || pt.patient_id} ({pt.patient_id} · discharged {pt.discharge_date})</option>)}</select></label><label>Discharge date<input name="discharge_date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label><label>Follow-up due date<input name="followup_due_date" type="date" required defaultValue={new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)} /></label><label>Notes (optional)<textarea name="notes" maxLength={500} rows={3} /></label><button className="primary-button" disabled={busy}><Check />{busy ? 'Creating…' : 'Create follow-up plan'}</button></form></section></div>}
+        {showCreatePlan && <div className="modal-backdrop" onClick={() => setShowCreatePlan(false)}><section className="edit-modal" onClick={e => e.stopPropagation()}><div className="drawer-head"><div><div className="eyebrow">CAREGAP AI</div><h2>Create discharge follow-up plan</h2></div><button className="icon-button" aria-label="Close" onClick={() => setShowCreatePlan(false)}><X /></button></div><form className="stack-form" onSubmit={async e => { e.preventDefault(); setBusy(true); const f = new FormData(e.currentTarget); const ptId = String(f.get('patient_id') || ''); try { await api('/api/discharge-followups', { method: 'POST', body: JSON.stringify({ patient_id: ptId, discharge_date: f.get('discharge_date'), followup_due_date: f.get('followup_due_date'), assigned_staff_id: staff.id || null, notes: String(f.get('notes') || '').trim() || null }) }); setShowCreatePlan(false); setRefresh(r => r + 1); void mutate('/api/notifications?limit=25'); onToast('Discharge follow-up & diet plan created. Click Run CareGap scan to detect gaps.') } catch (err) { onToast(err instanceof Error ? err.message : 'Could not create plan.') } finally { setBusy(false) } }}><label>Patient<select name="patient_id" required defaultValue="">{!patientOptions.length && <option value="">Loading patients…</option>}{patientOptions.length > 0 && <option value="" disabled>Select a patient…</option>}{patientOptions.map((pt: any) => <option key={pt.patient_id} value={pt.patient_id}>{pt.patient_name || pt.patient_id} ({pt.patient_id} · discharged {pt.discharge_date})</option>)}</select></label><label>Discharge date<input name="discharge_date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label><label>Follow-up due date<input name="followup_due_date" type="date" required defaultValue={new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)} /></label><label>Notes (optional)<textarea name="notes" maxLength={500} rows={3} /></label><button className="primary-button" disabled={busy}><Check />{busy ? 'Creating…' : 'Create follow-up plan'}</button></form></section></div>}
       </>;
     }
 
@@ -1688,7 +1756,7 @@ function RegisterPage({ name, email, password, role, hospitalName, patientId, se
             </form>}
           </section>
 
-          <div className="overview-grid">
+        <div className="overview-grid">
             <section className="surface-card call-card">
               <div className="section-heading"><div><div className="eyebrow">3. AVAILABLE MEDICINES</div><h2>Saved Medicines ({meds.filter((m: any) => m.is_active).length})</h2><p>Loaded live from MongoDB. Click + Add to add to cart.</p></div></div>
               <div className="filter-controls" style={{ margin: '10px 0' }}><label className="search-box search-3d"><Search /><input placeholder="Search medicines by name…" value={medSearch} onChange={e => setMedSearch(e.target.value)} /></label></div>

@@ -97,6 +97,7 @@ class CareGapOverviewResponse(BaseModel):
     gaps_by_priority: list[dict] = Field(default_factory=list)
     resolution_history: list[CareGapResponse] = Field(default_factory=list)
     patient_gaps: list[CareGapResponse] = Field(default_factory=list)
+    patient_diet_plans: list[dict] = Field(default_factory=list)
     denominator_definitions: dict[str, str] = Field(default_factory=dict)
     synthetic_data: bool = True
     notice: str

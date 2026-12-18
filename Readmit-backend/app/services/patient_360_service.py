@@ -37,6 +37,7 @@ from app.schemas.patient import (
     MedicalHistoryRecord,
     Patient360Response,
     PatientContactResponse,
+    PatientContactUpdateRequest,
     PatientCreateRequest,
     PatientNoteCreate,
     PatientNoteResponse,
@@ -209,10 +210,8 @@ def list_patients(
     limit: int = 50,
     skip: int = 0,
 ) -> PatientRecordListResponse:
-    """List patients with search by name/ID and optional risk_tier enrichment."""
-    fetch_limit = None if risk_tier else limit
-    fetch_skip = 0 if risk_tier else skip
-    docs = list_patient_records(limit=fetch_limit, skip=fetch_skip, search=search)
+    """List patients sorted by risk tier (Critical > High > Moderate > Low) with search & filter."""
+    docs = list_patient_records(limit=None, skip=0, search=search)
     total = count_patient_records(search=search)
 
     if not docs:
@@ -279,9 +278,22 @@ def list_patients(
             )
         )
 
+    def _tier_sort_key(item: PatientRecord) -> tuple[int, float, str]:
+        prob = item.latest_probability
+        if prob is None:
+            band = 4
+            neg_prob = 0.0
+        else:
+            pct = round(prob * 100)
+            band = 0 if pct >= 80 else 1 if pct >= 60 else 2 if pct >= 30 else 3
+            neg_prob = -prob
+        return (band, neg_prob, "")
+
+    enriched.sort(key=_tier_sort_key)
+
     if risk_tier:
         total = len(enriched)
-        enriched = enriched[skip : skip + limit]
+    enriched = enriched[skip : skip + limit]
 
     return PatientRecordListResponse(
         total=total,
@@ -778,6 +790,30 @@ def _build_medical_history_bundle(
 SENSITIVE_CONTACT_ROLES = {"admin", "clinician", "care_team", "nurse"}
 
 
+def _find_patient_or_h3_contact(patient_id: str) -> tuple[dict | None, str]:
+    patient = get_patient_record(patient_id)
+    if patient is not None:
+        return patient, "patient_records"
+    for col_name in ("competition_h3_prioritization", "competition_h3_predictions"):
+        h3 = database[col_name].find_one(
+            {"$or": [{"encounter_id": patient_id}, {"patient_id": patient_id}]},
+            {"_id": 0},
+        )
+        if h3 is not None:
+            return {
+                "patient_id": h3.get("encounter_id") or h3.get("patient_id") or patient_id,
+                "patient_name": h3.get("patient_name") or h3.get("encounter_id") or patient_id,
+                "primary_phone": h3.get("primary_phone"),
+                "alternate_phone": h3.get("alternate_phone"),
+                "email": h3.get("email"),
+                "emergency_contact_name": h3.get("emergency_contact_name"),
+                "emergency_contact_phone": h3.get("emergency_contact_phone"),
+                "emergency_contact_relation": h3.get("emergency_contact_relation"),
+                "current_address": h3.get("current_address"),
+            }, col_name
+    return None, ""
+
+
 def get_patient_contact_details(
     patient_id: str,
     current_user: UserResponse,
@@ -795,7 +831,7 @@ def get_patient_contact_details(
             detail="Insufficient permissions to view patient contact details.",
         )
 
-    patient = get_patient_record(patient_id)
+    patient, source_col = _find_patient_or_h3_contact(patient_id)
     if patient is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -839,13 +875,54 @@ def get_patient_contact_details(
     )
 
 
+def update_patient_contact(
+    patient_id: str,
+    payload: PatientContactUpdateRequest,
+    current_user: UserResponse,
+) -> PatientContactResponse:
+    """Update patient contact fields (e.g. primary_phone) in patient_records or H3 collections."""
+    updates = {k: (v.strip() if isinstance(v, str) else v) for k, v in payload.model_dump(exclude_unset=True).items()}
+    updates = {k: (v if v != "" else None) for k, v in updates.items()}
+
+    patient, source_col = _find_patient_or_h3_contact(patient_id)
+    if patient is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient record not found.",
+        )
+
+    if updates:
+        if source_col == "patient_records":
+            update_patient_record(patient_id, updates)
+        else:
+            for col_name in ("competition_h3_prioritization", "competition_h3_predictions"):
+                database[col_name].update_many(
+                    {"$or": [{"encounter_id": patient_id}, {"patient_id": patient_id}]},
+                    {"$set": {**updates, "updated_at": datetime.now(timezone.utc)}},
+                )
+        log_audit_event(
+            event_type="patient_contact_updated",
+            resource_type=source_col or "patient_records",
+            resource_id=patient_id,
+            status="success",
+            metadata={
+                "actor_id": current_user.id,
+                "actor_role": current_user.role,
+                "updated_fields": sorted(updates.keys()),
+            },
+        )
+
+    return get_patient_contact_details(patient_id, current_user)
+
+
 def record_patient_contact_action(
     patient_id: str,
     payload: ContactActionRequest,
     current_user: UserResponse,
 ) -> dict:
     """Record communication action (call, copy phone, email, appointment shortcut) in audit logs."""
-    if get_patient_record(patient_id) is None:
+    patient, _ = _find_patient_or_h3_contact(patient_id)
+    if patient is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Patient record not found.",

@@ -23,10 +23,11 @@ router = APIRouter(prefix="/prioritization", tags=["Prioritization"])
 
 @router.get("/weekly-call-list", response_model=CallListResponse)
 def get_weekly_call_list(
-    _: UserResponse = Depends(require_roles("admin", "clinician", "care_team")),
+    page: int = Query(default=1, ge=1, le=50),
+    _: UserResponse = Depends(require_roles("admin", "clinician", "care_team", "nurse")),
 ) -> CallListResponse:
     try:
-        return build_call_list()
+        return build_call_list(page=page)
     except FileNotFoundError as exc:
         raise HTTPException(
             status_code=503,

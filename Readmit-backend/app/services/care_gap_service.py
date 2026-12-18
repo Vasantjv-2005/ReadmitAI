@@ -18,8 +18,10 @@ from app.repositories.discharge_followup_repository import (
     TASKS_COLLECTION,
     list_discharge_plans,
     list_followup_tasks,
+    update_discharge_plan,
     update_followup_task,
 )
+from app.services.discharge_followup_service import generate_disease_diet_plan
 from app.repositories.intervention_repository import get_intervention_history
 from app.repositories.patient_repository import get_patient_record
 from app.repositories.prediction_repository import list_predictions_for_patient
@@ -113,6 +115,16 @@ def run_care_gap_detection(
     _, plans = list_discharge_plans(patient_id=patient_id, status="active", limit=500)
     _, tasks = list_followup_tasks(patient_id=patient_id, limit=1000)
 
+    # Ensure every active discharge plan has a disease-specific post-discharge diet plan
+    for plan in plans:
+        if not plan.get("diet_plan"):
+            pt_doc = get_patient_record(plan["patient_id"])
+            dtype = (pt_doc or {}).get("disease_type") or plan.get("disease_type")
+            diet_plan = generate_disease_diet_plan(dtype)
+            update_discharge_plan(plan["plan_id"], {"diet_plan": diet_plan, "disease_type": dtype})
+            plan["diet_plan"] = diet_plan
+            plan["disease_type"] = dtype
+
     tasks_by_plan: dict[str, list[dict]] = {}
     for t in tasks:
         tasks_by_plan.setdefault(t["discharge_plan_id"], []).append(t)
@@ -162,17 +174,18 @@ def run_care_gap_detection(
         elif updated:
             gaps_updated += 1
 
-        if doc["severity"] == "high":
+        if doc["severity"] in {"high", "medium"}:
             recipient = doc.get("assigned_staff_id") or actor_id
             if recipient and recipient != "system_scheduler":
+                sev_label = "High-priority" if doc["severity"] == "high" else "CareGap"
                 _, n_created = create_notification_dedup(
                     recipient_user_id=recipient,
-                    category="high_priority_care_gap",
+                    category="high_priority_care_gap" if doc["severity"] == "high" else "care_gap_alert",
                     message=(
-                        f"High-priority CareGap ({doc['gap_category'].replace('_', ' ')}): "
+                        f"{sev_label} ({doc['gap_category'].replace('_', ' ')}): "
                         f"{doc['description']}"
                     ),
-                    dedup_key=f"high_gap:{doc['gap_id']}",
+                    dedup_key=f"gap_alert:{doc['gap_id']}",
                     patient_id=doc["patient_id"],
                     related_task_id=doc.get("task_id"),
                     related_gap_id=doc["gap_id"],
@@ -569,6 +582,28 @@ def get_care_gap_overview(
     for g in active_gaps:
         cat_counts[g["gap_category"]] = cat_counts.get(g["gap_category"], 0) + 1
 
+    _, active_plans = list_discharge_plans(patient_id=patient_id, status="active", limit=200)
+    patient_diet_plans: list[dict] = []
+    for plan in active_plans:
+        diet = plan.get("diet_plan")
+        dtype = plan.get("disease_type")
+        if not diet:
+            pt_doc = get_patient_record(plan["patient_id"])
+            dtype = (pt_doc or {}).get("disease_type") or dtype
+            diet = generate_disease_diet_plan(dtype)
+        patient_diet_plans.append(
+            {
+                "plan_id": plan["plan_id"],
+                "patient_id": plan["patient_id"],
+                "patient_name": plan.get("patient_name"),
+                "disease_type": dtype or diet.get("condition"),
+                "discharge_date": plan.get("discharge_date"),
+                "followup_due_date": plan.get("followup_due_date"),
+                "required_activities": plan.get("required_activities") or [],
+                "diet_plan": diet,
+            }
+        )
+
     return CareGapOverviewResponse(
         total_active_gaps=len(active_gaps),
         high_priority_gaps=high,
@@ -594,6 +629,7 @@ def get_care_gap_overview(
         ],
         resolution_history=[CareGapResponse(**g) for g in resolved_gaps[:25]],
         patient_gaps=[CareGapResponse(**g) for g in active_gaps[:100]],
+        patient_diet_plans=patient_diet_plans,
         denominator_definitions={
             "care_gap_resolution_rate": "resolved_gaps / total_gaps (open + resolved) matching active filters.",
             "task_completion_rate": "completed_tasks / total_non_cancelled_tasks matching active filters.",

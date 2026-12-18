@@ -42,7 +42,7 @@ FEATURES = [
 ]
 
 
-def build_call_list() -> CallListResponse:
+def build_call_list(page: int = 1) -> CallListResponse:
     records = load_discharge_records().copy()
 
     # Parse dates and exclude records without a usable discharge date.
@@ -62,11 +62,16 @@ def build_call_list() -> CallListResponse:
                 "This synthetic-data prototype is not for clinical use."
             ),
             items=[],
+            page=1,
+            total_pages=1,
+            total_eligible=0,
         )
 
-    # Use the latest 7-day window represented in this dataset.
+    # Use the latest 7-day window represented in this dataset (refreshes weekly).
     latest_date = records["discharge_date"].max()
     window_start = latest_date - pd.Timedelta(days=6)
+    week_start_str = window_start.strftime("%Y-%m-%d")
+    week_end_str = latest_date.strftime("%Y-%m-%d")
 
     weekly_records = records[
         records["discharge_date"].between(window_start, latest_date)
@@ -75,6 +80,9 @@ def build_call_list() -> CallListResponse:
     if weekly_records.empty:
         limit = 0
         items = []
+        total_pages = 1
+        total_eligible = 0
+        tier_label = "Critical & High Priority"
     else:
         # Score only the model's trained feature columns.
         probabilities = load_model().predict_proba(
@@ -92,8 +100,36 @@ def build_call_list() -> CallListResponse:
             ascending=[False, False],
         )
 
-        limit = min(settings.weekly_call_limit, len(ranked))
-        top_records = ranked.head(limit)
+        # Exclude Low risk (< 30%) from the weekly call list; split into Page 1 (Critical & High) and Page 2 (Secondary / Moderate)
+        ranked["pct"] = (ranked["probability"] * 100).round().astype(int)
+        page_size = settings.weekly_call_limit
+        crit_high = ranked[ranked["pct"] >= 60].copy()
+        moderate = ranked[(ranked["pct"] >= 30) & (ranked["pct"] < 60)].copy()
+
+        # Page 1 is strictly Critical & High (up to page_size).
+        # Page 2+ shows any remaining High (> page_size) followed by Moderate (never Low).
+        if len(crit_high) > page_size:
+            secondary_pool = pd.concat([crit_high.iloc[page_size:], moderate], ignore_index=True)
+        else:
+            secondary_pool = moderate
+
+        has_second_page = len(secondary_pool) > 0
+        total_pages = (1 + max(1, (len(secondary_pool) + page_size - 1) // page_size)) if has_second_page else 1
+        effective_page = min(max(page, 1), total_pages)
+
+        if effective_page == 1:
+            selected_df = crit_high.iloc[:page_size]
+            rank_start = 1
+            tier_label = "Week 1 · Critical & High Priority"
+        else:
+            sec_idx = effective_page - 2
+            start_pos = sec_idx * page_size
+            selected_df = secondary_pool.iloc[start_pos : start_pos + page_size]
+            rank_start = len(crit_high.iloc[:page_size]) + start_pos + 1
+            tier_label = "Second List · Next Priority (High / Moderate)"
+
+        limit = min(page_size, len(selected_df))
+        total_eligible = len(crit_high) + len(moderate)
 
         items = [
             CallListItem(
@@ -113,8 +149,8 @@ def build_call_list() -> CallListResponse:
                 rank=rank,
             )
             for rank, row in enumerate(
-                top_records.itertuples(index=False),
-                start=1,
+                selected_df.itertuples(index=False),
+                start=rank_start,
             )
         ]
 
@@ -123,11 +159,16 @@ def build_call_list() -> CallListResponse:
         list_limit=limit,
         synthetic_data=True,
         data_notice=(
-            "Synthetic-data prototype ranking for the latest 7-day period "
-            "represented in the dataset. Not a real patient call list "
-            "and not for clinical use."
+            f"Weekly prioritization for {week_start_str} to {week_end_str} (auto-refreshes weekly). "
+            "Page 1 prioritizes Critical & High risk only; Page 2 shows the secondary follow-up list."
         ),
         items=items,
+        page=min(max(page, 1), total_pages) if not weekly_records.empty else 1,
+        total_pages=total_pages if not weekly_records.empty else 1,
+        total_eligible=total_eligible if not weekly_records.empty else 0,
+        week_start=week_start_str,
+        week_end=week_end_str,
+        tier_label=tier_label,
     )
 
 
@@ -561,7 +602,7 @@ def _evaluate_eligible_patients(limit: int = 200) -> list[dict]:
             entry["call_window"] = "Week 1 (Within 1 week)"
             if not entry.get("assigned_staff"):
                 entry["assigned_staff"] = staff_cycle[(active_slot - 1) % 50]
-            if entry["probability"] >= 0.60:
+            if round(entry["probability"] * 100) >= 60:
                 entry["priority_category"] = "CALL_FIRST"
                 entry["recommended_action"] = "Call first · Week 1"
             else:

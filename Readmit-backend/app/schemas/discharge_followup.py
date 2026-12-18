@@ -58,6 +58,7 @@ class DischargeFollowupResponse(BaseModel):
     followup_due_date: str
     status: FollowupPlanStatus
     required_activities: list[str] = Field(default_factory=list)
+    diet_plan: dict | None = None
     notes: str | None = None
     created_by: str
     created_at: datetime

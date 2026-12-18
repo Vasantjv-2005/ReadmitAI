@@ -100,14 +100,18 @@ function PriorityBadge({ priority }: { priority?: string | null }) {
   )
 }
 
+// Emergency overflow queue: intentionally independent from the Weekly Top-50 routine cap
+// so acute cases are never rejected due to weekly outreach capacity.
 export function EmergencyQueueView({
   api,
   role,
   onToast,
+  onNotificationsChanged,
 }: {
   api: <T>(path: string, init?: RequestInit) => Promise<T>
   role: Role
   onToast: (msg: string) => void
+  onNotificationsChanged?: () => void
 }) {
   const [section, setSection] = useState<'all' | 'critical' | 'awaiting' | 'assigned' | 'in_progress' | 'resolved'>('all')
   const [cases, setCases] = useState<EmergencyCase[]>([])
@@ -170,6 +174,7 @@ export function EmergencyQueueView({
     void loadAll()
   }, [loadAll])
 
+  // Generate a fresh idempotency key each time the modal opens to prevent duplicate submissions on double-click
   function openRegisterModal() {
     const key = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
@@ -239,6 +244,7 @@ export function EmergencyQueueView({
       )
       await loadAll()
       setSelectedCase(created)
+      onNotificationsChanged?.()
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to register emergency case.')
     } finally {
@@ -264,6 +270,7 @@ export function EmergencyQueueView({
       })
       onToast('Clinical assessment saved.')
       await Promise.all([loadAll(), refreshSelected(selectedCase.case_id)])
+      onNotificationsChanged?.()
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Assessment failed.')
     } finally {
@@ -287,6 +294,7 @@ export function EmergencyQueueView({
       })
       onToast('Staff assignment updated.')
       await Promise.all([loadAll(), refreshSelected(selectedCase.case_id)])
+      onNotificationsChanged?.()
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Assignment failed.')
     } finally {
@@ -309,6 +317,7 @@ export function EmergencyQueueView({
       })
       onToast('Case escalated to clinical leadership.')
       await Promise.all([loadAll(), refreshSelected(selectedCase.case_id)])
+      onNotificationsChanged?.()
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Escalation failed.')
     } finally {
@@ -331,6 +340,7 @@ export function EmergencyQueueView({
       })
       onToast('Emergency case marked resolved.')
       await Promise.all([loadAll(), refreshSelected(selectedCase.case_id)])
+      onNotificationsChanged?.()
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Could not resolve case.')
     } finally {
@@ -338,6 +348,7 @@ export function EmergencyQueueView({
     }
   }
 
+  // Client-side tab filtering on top of the server-filtered case list
   const visibleCases = cases.filter((c) => {
     if (section === 'critical') return c.clinical_priority === 'critical' && !['resolved', 'closed'].includes(c.status)
     if (section === 'awaiting') return c.status === 'awaiting_clinical_assessment'
@@ -495,6 +506,23 @@ export function EmergencyQueueView({
             )}
             <input type="date" aria-label="From date" className="filter-select" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
             <input type="date" aria-label="To date" className="filter-select" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+            {(search || priorityFilter || statusFilter || deptFilter || staffFilter || dateFrom || dateTo) && (
+              <button
+                type="button"
+                className="small-action"
+                onClick={() => {
+                  setSearch('')
+                  setPriorityFilter('')
+                  setStatusFilter('')
+                  setDeptFilter('')
+                  setStaffFilter('')
+                  setDateFrom('')
+                  setDateTo('')
+                }}
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         </div>
 
@@ -514,7 +542,7 @@ export function EmergencyQueueView({
             </thead>
             <tbody>
               {visibleCases.map((c) => (
-                <tr key={c.case_id} className="clickable-row" onClick={() => setSelectedCase(c)}>
+                <tr key={c.case_id} className="clickable-row" onClick={() => { setSelectedCase(c); void refreshSelected(c.case_id) }}>
                   <td><code>{c.case_id}</code></td>
                   <td>
                     <Link

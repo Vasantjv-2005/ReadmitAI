@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { PatientContactCard } from './patient-contact-card'
+import { RiskMeterBar } from './ui/risk-meter'
 
 type PriorityCategory = 'CALL_FIRST' | 'CALL_NEXT' | 'CALL_LATER'
 
@@ -72,21 +73,7 @@ type DetailResponse = {
   model_vs_clinical_notice: string
 }
 
-function RiskBadgeAndBar({ value }: { value: number }) {
-  const pct = Math.round(value * (value <= 1 ? 100 : 1))
-  const tone = pct >= 80 ? 'risk-critical' : pct >= 60 ? 'risk-high' : pct >= 30 ? 'risk-moderate' : 'risk-low'
-  const label = pct >= 80 ? 'Critical' : pct >= 60 ? 'High' : pct >= 30 ? 'Moderate' : 'Low'
-  return (
-    <div className="risk-meter">
-      <div className="risk-track">
-        <span className={tone} style={{ width: `${Math.max(pct, 3)}%` }} />
-      </div>
-      <b className={`tabular ${tone}`}>{pct}%</b>
-      <span className={`risk-band-label ${tone}`}>{label}</span>
-    </div>
-  )
-}
-
+// Priority pill color mapping for the 3-tier outreach queue (CALL_FIRST > CALL_NEXT > CALL_LATER)
 function PriorityPill({ category, action }: { category: PriorityCategory; action: string }) {
   const styleMap: Record<PriorityCategory, { bg: string; color: string; border: string }> = {
     CALL_FIRST: { bg: '#fee2e2', color: '#b91c1c', border: '#fecaca' },
@@ -139,6 +126,7 @@ export function AiPrioritizationView({
   const [detailLoading, setDetailLoading] = useState(false)
   const [contactBusy, setContactBusy] = useState(false)
 
+  // Fetch ranked queue whenever any filter changes
   const loadQueue = useCallback(async () => {
     setLoading(true)
     setError('')
@@ -390,7 +378,7 @@ export function AiPrioritizationView({
                         {row.patient_id}{row.disease_type ? ` · ${row.disease_type}` : ''}
                       </small>
                     </td>
-                    <td><RiskBadgeAndBar value={row.probability} /></td>
+                    <td><RiskMeterBar value={row.probability} /></td>
                     <td><PriorityPill category={row.priority_category} action={row.recommended_action} /></td>
                     <td style={{ maxWidth: '240px', whiteSpace: 'normal', fontSize: '12px' }}>
                       {row.contributing_factors.slice(0, 2).join(' · ') || row.priority_reasons[0] || '—'}
@@ -461,7 +449,7 @@ export function AiPrioritizationView({
                       <small className="table-sub">{row.patient_id}</small>
                     </td>
                     <td>{row.disease_type || '—'}</td>
-                    <td><RiskBadgeAndBar value={row.probability} /></td>
+                    <td><RiskMeterBar value={row.probability} /></td>
                     <td><PriorityPill category={row.priority_category} action={row.recommended_action} /></td>
                     <td>
                       <Link className="small-action" href={`/patients/${encodeURIComponent(row.patient_id)}`}>
@@ -545,7 +533,7 @@ export function AiPrioritizationView({
               <>
                 <div className="drawer-risk">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    <RiskBadgeAndBar value={detail.item.probability} />
+                    <RiskMeterBar value={detail.item.probability} />
                     <PriorityPill category={detail.item.priority_category} action={detail.item.recommended_action} />
                   </div>
                   <p style={{ marginTop: '8px', fontSize: '12px' }}>{detail.model_vs_clinical_notice}</p>
@@ -583,6 +571,10 @@ export function AiPrioritizationView({
                   api={api}
                   onToast={onToast}
                   sourceModule="ai_prioritization"
+                  onContactUpdated={() => {
+                    void loadQueue()
+                    void openPatientDetail(selectedPid)
+                  }}
                 />
 
                 <div className="drawer-section" style={{ marginTop: '16px' }}>

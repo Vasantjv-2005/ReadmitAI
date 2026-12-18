@@ -44,6 +44,114 @@ CATEGORY_DEFAULT_DESCRIPTIONS = {
 }
 
 
+def generate_disease_diet_plan(disease_type: str | None) -> dict:
+    """Generate a tailored post-discharge diet plan based on the patient's primary condition."""
+    raw = (disease_type or "General Discharge").strip()
+    key = raw.lower()
+
+    if any(k in key for k in ("cardio", "heart", "hf", "hypertension", "coronary")):
+        return {
+            "condition": raw,
+            "plan_title": "Heart-Healthy Low-Sodium Recovery Diet",
+            "foods_to_eat": [
+                "Steamed or grilled lean fish (salmon, mackerel), skinless poultry, legumes",
+                "Fresh or steamed vegetables (spinach, broccoli, carrots) and potassium-rich fruits (berries, banana)",
+                "Whole grains (oats, brown rice, whole-wheat roti/bread) and unsalted nuts",
+            ],
+            "foods_to_avoid": [
+                "Added table salt, pickles, papad, canned soups, and packaged salty snacks",
+                "Deep-fried foods, processed meats, full-fat dairy, and sugary beverages",
+            ],
+            "hydration_and_meal_tips": "Limit sodium under 1,500–2,000 mg/day. Take small, regular meals and follow fluid-restriction limits if advised by your cardiologist.",
+        }
+    if any(k in key for k in ("diab", "endocr", "glyc", "insulin")):
+        return {
+            "condition": raw,
+            "plan_title": "Balanced Low-Glycemic Recovery Diet",
+            "foods_to_eat": [
+                "High-fiber non-starchy vegetables (fenugreek, spinach, gourd, broccoli, salad greens)",
+                "Low-glycemic whole grains (millets, oats, quinoa, brown rice) in measured portions",
+                "Lean protein (eggs, lentils/dal, paneer, grilled fish/chicken) and unsweetened Greek yogurt",
+            ],
+            "foods_to_avoid": [
+                "Sugary drinks, fruit juices, sweets, pastries, white bread, and refined rice",
+                "Deep-fried snacks and skipping meals (causes glucose swings)",
+            ],
+            "hydration_and_meal_tips": "Eat 3 balanced meals + 1–2 light protein-fiber snacks at consistent times. Stay hydrated with water or unsweetened buttermilk.",
+        }
+    if any(k in key for k in ("renal", "kidney", "nephro", "ckd")):
+        return {
+            "condition": raw,
+            "plan_title": "Kidney-Protective Controlled-Electrolyte Diet",
+            "foods_to_eat": [
+                "Low-potassium vegetables (cabbage, cauliflower, bottle gourd, bell peppers) and apples/berries",
+                "Controlled portions of high-quality protein (egg whites, measured lean poultry/fish)",
+                "Refined/lower-phosphorus grains as advised by your renal care team",
+            ],
+            "foods_to_avoid": [
+                "High-sodium foods, pickles, processed meats, and potassium-rich salt substitutes",
+                "Dark colas, packaged cheese/bakery items (phosphorus additives), and excess bananas/oranges",
+            ],
+            "hydration_and_meal_tips": "Follow your nephrologist's exact daily fluid allowance and avoid NSAID painkillers or unprescribed herbal supplements.",
+        }
+    if any(k in key for k in ("resp", "copd", "asthma", "pulm", "lung", "pneum")):
+        return {
+            "condition": raw,
+            "plan_title": "Pulmonary High-Protein Energy-Saving Diet",
+            "foods_to_eat": [
+                "Calorie- and protein-dense small meals (eggs, dal, fish, tofu, soft paneer, nut butters)",
+                "Healthy fats (olive oil, avocado, soaked almonds/walnuts) to reduce respiratory CO2 load",
+                "Warm broths, cooked vegetables, and antioxidant-rich fruits",
+            ],
+            "foods_to_avoid": [
+                "Large heavy meals that press on the diaphragm and worsen shortness of breath",
+                "Carbonated sodas, excess simple sugars, and gas-forming fried foods",
+            ],
+            "hydration_and_meal_tips": "Eat 5–6 small meals daily, rest before eating, and drink warm water throughout the day to keep mucus thin.",
+        }
+    if any(k in key for k in ("surg", "post-op", "wound", "ortho")):
+        return {
+            "condition": raw,
+            "plan_title": "Post-Surgical Tissue Repair & Recovery Diet",
+            "foods_to_eat": [
+                "High-protein foods at every meal (eggs, lentils, chicken, fish, yogurt, soy) for wound healing",
+                "Vitamin C & zinc sources (citrus, bell peppers, pumpkin seeds, leafy greens)",
+                "High-fiber whole grains, prunes, and cooked vegetables to prevent post-op constipation",
+            ],
+            "foods_to_avoid": [
+                "Alcohol, ultra-processed fast food, excess sugar, and heavy greasy meals",
+            ],
+            "hydration_and_meal_tips": "Aim for 8+ glasses of water daily unless restricted, and pair iron-rich foods with vitamin C.",
+        }
+    if any(k in key for k in ("infect", "sepsis", "fever")):
+        return {
+            "condition": raw,
+            "plan_title": "Post-Infection Immune & Gut Recovery Diet",
+            "foods_to_eat": [
+                "Easily digestible protein (khichdi with dal, soft eggs, steamed fish, broths)",
+                "Probiotic foods (fresh curd/yogurt, buttermilk) to restore gut flora after antibiotics",
+                "Steamed vegetables and vitamin-rich fruits",
+            ],
+            "foods_to_avoid": [
+                "Raw/unpasteurized foods, street food, alcohol, and greasy fried items",
+            ],
+            "hydration_and_meal_tips": "Prioritize oral hydration (water, ORS, clear soups) and small frequent nourishing meals.",
+        }
+
+    return {
+        "condition": raw,
+        "plan_title": "Balanced Post-Discharge Recovery Diet",
+        "foods_to_eat": [
+            "Lean protein (dal, eggs, fish, poultry, tofu) with every meal",
+            "Freshly cooked vegetables, whole grains (oats, brown rice, whole-wheat), and whole fruits",
+        ],
+        "foods_to_avoid": [
+            "Ultra-processed packaged foods, excess salt, sugary drinks, and deep-fried snacks",
+        ],
+        "hydration_and_meal_tips": "Eat regular, light home-cooked meals and stay well hydrated unless your clinician gave a fluid limit.",
+    }
+
+
 def _resolve_staff_name(staff_id: str | None) -> str | None:
     if not staff_id:
         return None
@@ -127,12 +235,14 @@ def create_discharge_plan(
         )
 
     staff_name = _resolve_staff_name(payload.assigned_staff_id)
+    diet_plan = generate_disease_diet_plan(patient.get("disease_type"))
 
     try:
         created = insert_discharge_plan(
             {
                 "patient_id": payload.patient_id,
                 "patient_name": patient.get("patient_name"),
+                "disease_type": patient.get("disease_type"),
                 "visit_id": payload.visit_id,
                 "discharge_date": payload.discharge_date,
                 "discharge_summary_ref": payload.discharge_summary_ref,
@@ -141,6 +251,7 @@ def create_discharge_plan(
                 "followup_due_date": payload.followup_due_date,
                 "status": "active",
                 "required_activities": list(payload.required_activities),
+                "diet_plan": diet_plan,
                 "notes": payload.notes,
                 "created_by": actor_id,
             }
@@ -162,6 +273,18 @@ def create_discharge_plan(
             "activity_count": len(payload.required_activities),
         },
     )
+    recipient = payload.assigned_staff_id or actor_id
+    if recipient:
+        create_notification_dedup(
+            recipient_user_id=recipient,
+            category="discharge_plan_created",
+            message=(
+                f"Follow-up & {diet_plan['plan_title']} generated for "
+                f"{patient.get('patient_name') or payload.patient_id}."
+            ),
+            dedup_key=f"plan_created:{created['plan_id']}",
+            patient_id=payload.patient_id,
+        )
     return _to_plan_response(created)
 
 
