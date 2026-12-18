@@ -2,8 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { Activity, AlertCircle, ArrowLeft, CalendarDays, Check, ClipboardList, Download, FileChartColumn, RefreshCw, Search, ShieldCheck, Sparkles, Users } from 'lucide-react'
-import { BookAppointmentModal } from './appointments-view'
+import { Activity, AlertCircle, ArrowLeft, Check, ClipboardList, Download, FileChartColumn, RefreshCw, Search, ShieldCheck, Sparkles, Users } from 'lucide-react'
 
 type Role = 'admin' | 'clinician' | 'care_team' | 'pharmacist'
 
@@ -18,7 +17,6 @@ export function CompetitionH3View({
 }) {
   const [tab, setTab] = useState<'overview' | 'audit' | 'models' | 'weekly' | 'explorer' | 'fairness' | 'interventions'>('overview')
   const [busy, setBusy] = useState(false)
-  const [bookOpen, setBookOpen] = useState(false)
   const [error, setError] = useState('')
   const [auditData, setAuditData] = useState<any>(null)
   const [metricsData, setMetricsData] = useState<any>(null)
@@ -30,7 +28,6 @@ export function CompetitionH3View({
   const [predsData, setPredsData] = useState<any>(null)
   const [predQuery, setPredQuery] = useState('')
   const [selectedExp, setSelectedExp] = useState<any>(null)
-  const [bookPatientId, setBookPatientId] = useState<string | null>(null)
   const [interventions, setInterventions] = useState<any[]>([])
 
   const canSync = role === 'admin' || role === 'clinician'
@@ -285,7 +282,7 @@ export function CompetitionH3View({
                               : it.risk_category === 'critical' || it.risk_category === 'high'
                                 ? { background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }
                                 : { background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }
-                          }>{it.risk_category}</span>
+                          }>{Number(it.risk_score) < 0.30 ? 'low' : Number(it.risk_score) >= 0.80 ? 'critical' : Number(it.risk_score) >= 0.60 ? 'high' : 'moderate'}</span>
                         </div>
                       </td>
                       <td><b>{it.call_schedule_label || 'Next-day urgent call'}</b><div><small>{it.scheduled_call_date || it.discharge_date}</small></div></td>
@@ -306,7 +303,6 @@ export function CompetitionH3View({
                         <div className="admin-row-actions">
                           <Link className="small-action" href={`/ai-prioritization?patient=${encodeURIComponent(it.encounter_id)}`}><Sparkles />AI Priority</Link>
                           <Link className="small-action" href={`/patients/${encodeURIComponent(it.encounter_id)}`}>360° Profile</Link>
-                          <button className="small-action" disabled={busy} onClick={() => setBookPatientId(it.encounter_id)}><CalendarDays />Book Appointment</button>
                           <button className="small-action" disabled={busy} onClick={() => void inspectExplain(it.encounter_id)}><Sparkles />Explain</button>
                           <button className="small-action" disabled={busy} onClick={() => void createH3Intervention(it)}><Check />Assign</button>
                         </div>
@@ -472,7 +468,7 @@ export function CompetitionH3View({
 
       {selectedExp && (
         <div className="modal-backdrop" onClick={() => setSelectedExp(null)}>
-          <section className="edit-modal" onClick={(e) => e.stopPropagation()}>
+          <section className="edit-modal shap-explain-modal" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-head">
               <div>
                 <div className="eyebrow">PATIENT-LEVEL SHAP EXPLANATION</div>
@@ -495,15 +491,6 @@ export function CompetitionH3View({
           </section>
         </div>
       )}
-      {bookPatientId && (
-        <BookAppointmentModal
-          patientId={bookPatientId}
-          sourceModule="weekly_top50"
-          api={api}
-          onClose={() => setBookPatientId(null)}
-          onToast={onToast}
-        />
-      )}
     </div>
   )
 }
@@ -520,7 +507,6 @@ export function H3Patient360View({
   const [data, setData] = useState<any>(null)
   const [interventions, setInterventions] = useState<any[]>([])
   const [busy, setBusy] = useState(false)
-  const [bookOpen, setBookOpen] = useState(false)
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
@@ -582,7 +568,6 @@ export function H3Patient360View({
           <p>Encounter: <code>{encounterId}</code> · {pred.department || '—'} · Discharged {pred.discharge_date || '—'} · Week of {pred.discharge_week_start || '—'}</p>
         </div>
         <div className="heading-action" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button className="primary-button" type="button" onClick={() => setBookOpen(true)}><CalendarDays /> Book Appointment</button>
           <Link href="/patients" className="secondary-button"><ArrowLeft /> All patients</Link>
         </div>
       </div>
@@ -664,15 +649,6 @@ export function H3Patient360View({
           ) : <p style={{ fontSize: '13px', color: '#475569' }}>No H3 interventions recorded for this encounter yet.</p>}
         </section>
       </div>
-      {bookOpen && (
-        <BookAppointmentModal
-          patientId={encounterId}
-          sourceModule="patient_360"
-          api={api}
-          onClose={() => setBookOpen(false)}
-          onToast={onToast}
-        />
-      )}
     </div>
   )
 }

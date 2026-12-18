@@ -83,13 +83,27 @@ def get_patient_record(
     )
 
 
+def _emergency_patient_ids() -> list[str]:
+    try:
+        return [
+            str(pid)
+            for pid in database["emergency_cases"].distinct("patient_id")
+            if pid
+        ]
+    except Exception:
+        return []
+
+
 def list_patient_records(
     limit: int | None = None,
     skip: int = 0,
     search: str | None = None,
 ) -> list[dict]:
-    """List synthetic patient records ordered by discharge_date descending."""
-    query: dict = {}
+    """List synthetic patient records ordered by discharge_date descending (excluding emergency-queue patients)."""
+    query: dict = {"emergency_only": {"$ne": True}}
+    emg_pids = _emergency_patient_ids()
+    if emg_pids:
+        query["patient_id"] = {"$nin": emg_pids}
     if search and search.strip():
         pattern = re.escape(search.strip())
         query["$or"] = [
@@ -109,8 +123,11 @@ def list_patient_records(
 
 
 def count_patient_records(search: str | None = None) -> int:
-    """Return total synthetic patient records matching optional search."""
-    query: dict = {}
+    """Return total synthetic patient records matching optional search (excluding emergency-queue patients)."""
+    query: dict = {"emergency_only": {"$ne": True}}
+    emg_pids = _emergency_patient_ids()
+    if emg_pids:
+        query["patient_id"] = {"$nin": emg_pids}
     if search and search.strip():
         pattern = re.escape(search.strip())
         query["$or"] = [

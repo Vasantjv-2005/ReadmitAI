@@ -17,6 +17,7 @@ from app.api.routes.data_import_jobs import router as data_import_jobs_router
 from app.api.routes.discharge_followups import (
     router as discharge_followups_router,
 )
+from app.api.routes.emergencies import router as emergencies_router
 from app.api.routes.explanations import router as explanations_router
 from app.api.routes.health import router as health_router
 from app.api.routes.interventions import router as interventions_router
@@ -37,6 +38,7 @@ from app.core.config import settings
 from app.repositories.appointment_repository import ensure_appointment_indexes
 from app.repositories.audit_repository import log_audit_event
 from app.repositories.competition_h3_repository import ensure_competition_h3_indexes
+from app.repositories.emergency_repository import ensure_emergency_indexes
 from app.repositories.medical_document_repository import ensure_medical_document_indexes
 from app.services.care_gap_scheduler import care_gap_monitor_loop
 
@@ -47,6 +49,7 @@ async def lifespan(_app: FastAPI):
         ensure_competition_h3_indexes()
         ensure_appointment_indexes()
         ensure_medical_document_indexes()
+        ensure_emergency_indexes()
     except Exception:
         pass
     scheduler_task = None
@@ -127,3 +130,4 @@ app.include_router(pharmacy_router, prefix=settings.api_prefix)
 app.include_router(appointments_router, prefix=settings.api_prefix)
 app.include_router(competition_h3_router, prefix=settings.api_prefix)
 app.include_router(medical_documents_router, prefix=settings.api_prefix)
+app.include_router(emergencies_router, prefix=settings.api_prefix)

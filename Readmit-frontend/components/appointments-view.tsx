@@ -243,13 +243,6 @@ export function AppointmentsPage({
               <option key={p.patient_id} value={p.patient_id}>{p.patient_name || p.patient_id} ({p.patient_id})</option>
             ))}
           </select>
-          <button
-            className="primary-button"
-            disabled={!selectedPid}
-            onClick={() => { if (selectedPid) setBookPid(selectedPid) }}
-          >
-            <CalendarDays /> Book Appointment
-          </button>
           {canSync && (
             <button className="secondary-button" disabled={busy} onClick={() => void syncCalcom()}>
               <RefreshCw /> Sync Cal.com

@@ -98,16 +98,6 @@ class PatientCreateRequest(BaseModel):
     ] = "home"
     follow_up_scheduled: int = Field(ge=0, le=1, default=0)
     readmitted_30d: int = Field(ge=0, le=1, default=0)
-    primary_phone: str | None = Field(default=None, max_length=32)
-    alternate_phone: str | None = Field(default=None, max_length=32)
-    email: str | None = Field(default=None, max_length=160)
-    emergency_contact_name: str | None = Field(default=None, max_length=100)
-    emergency_contact_phone: str | None = Field(default=None, max_length=32)
-    emergency_contact_relation: str | None = Field(default=None, max_length=60)
-    current_address: str | None = Field(default=None, max_length=300)
-    allergies: list[str] = Field(default_factory=list)
-    ongoing_treatments: list[str] = Field(default_factory=list)
-    surgical_history: list[str] = Field(default_factory=list)
 
     @field_validator("patient_name")
     @classmethod
@@ -301,6 +291,7 @@ class Patient360Response(BaseModel):
     visits: list[PatientVisitResponse] = Field(default_factory=list)
     medical_history: MedicalHistoryBundle = Field(default_factory=MedicalHistoryBundle)
     interventions: list[dict]
+    emergency_cases: list[dict] = Field(default_factory=list)
     feedback: list[dict]
     notes: list[PatientNoteResponse]
     timeline: list[TimelineEvent]

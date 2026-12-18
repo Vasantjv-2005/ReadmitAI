@@ -26,6 +26,7 @@ def ensure_all_indexes() -> None:
     from app.repositories.discharge_followup_repository import (
         ensure_discharge_followup_indexes,
     )
+    from app.repositories.emergency_repository import ensure_emergency_indexes
     from app.repositories.intervention_repository import ensure_intervention_indexes
     from app.repositories.model_version_repository import ensure_model_version_indexes
     from app.repositories.patient_note_repository import ensure_patient_note_indexes
@@ -43,6 +44,7 @@ def ensure_all_indexes() -> None:
     ensure_patient_visit_indexes()
     ensure_patient_note_indexes()
     ensure_discharge_followup_indexes()
+    ensure_emergency_indexes()
     ensure_care_gap_indexes()
     ensure_pharmacy_indexes()
     ensure_intervention_indexes()

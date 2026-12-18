@@ -1,8 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CalendarDays, Copy, Mail, MapPin, Phone, ShieldAlert, UserCheck } from 'lucide-react'
-import { BookAppointmentModal } from './appointments-view'
+import { Copy, Mail, MapPin, Phone, ShieldAlert, UserCheck } from 'lucide-react'
 
 type ContactInfo = {
   patient_id: string
@@ -33,7 +32,6 @@ export function PatientContactCard({
   const [contact, setContact] = useState<ContactInfo | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [bookOpen, setBookOpen] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -176,30 +174,8 @@ export function PatientContactCard({
                 <Mail size={15} /> Email Patient
               </a>
             )}
-
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => {
-                void logAction('appointment_shortcut', 'calcom')
-                setBookOpen(true)
-              }}
-            >
-              <CalendarDays size={15} /> Book Follow-up Appointment
-            </button>
           </div>
         </>
-      )}
-
-      {bookOpen && (
-        <BookAppointmentModal
-          patientId={patientId}
-          defaultType="follow_up"
-          sourceModule={sourceModule}
-          api={api}
-          onClose={() => setBookOpen(false)}
-          onToast={onToast}
-        />
       )}
     </section>
   )

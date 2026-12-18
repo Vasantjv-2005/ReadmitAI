@@ -129,6 +129,12 @@ def predict(
                 pt_doc = get_patient_record(resolved_patient_id)
                 if pt_doc is not None:
                     sync_hospital_patient_to_h3_weekly(pt_doc, probability)
+                from app.services.emergency_service import maybe_flag_critical_readmission_emergency
+                maybe_flag_critical_readmission_emergency(
+                    patient_id=resolved_patient_id,
+                    probability=probability,
+                    actor_id="prediction_api",
+                )
             except Exception:
                 pass
     except Exception as exc:

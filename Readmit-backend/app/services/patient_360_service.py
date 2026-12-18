@@ -7,6 +7,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.core.database import database
 from app.repositories.audit_repository import log_audit_event
+from app.repositories.emergency_repository import list_emergency_cases
 from app.repositories.intervention_repository import get_intervention_history
 from app.repositories.patient_note_repository import (
     create_patient_note,
@@ -88,6 +89,7 @@ def _classify_risk(probability: float | None) -> str:
 def create_patient(
     payload: PatientCreateRequest,
     actor_id: str,
+    emergency_only: bool = False,
 ) -> PatientRecord:
     """Create a new synthetic patient record in MongoDB with a required patient_name."""
     patient_id = (
@@ -105,6 +107,7 @@ def create_patient(
         **payload.model_dump(exclude={"patient_id"}),
         "patient_id": patient_id,
         "synthetic_record": True,
+        **({"emergency_only": True} if emergency_only else {}),
     }
     try:
         created = create_patient_record(doc)
@@ -117,6 +120,7 @@ def create_patient(
     try:
         from app.schemas.prediction import PredictionRequest
         from app.services.competition_h3_service import sync_hospital_patient_to_h3_weekly
+        from app.services.emergency_service import maybe_flag_critical_readmission_emergency
         from app.services.prediction_service import predict_readmission
         from app.services.prediction_storage_service import save_prediction_result
 
@@ -139,7 +143,13 @@ def create_patient(
             disease_type=created.get("disease_type"),
             patient_id=patient_id,
         )
-        sync_hospital_patient_to_h3_weekly(created, prob)
+        if not emergency_only:
+            sync_hospital_patient_to_h3_weekly(created, prob)
+        maybe_flag_critical_readmission_emergency(
+            patient_id=patient_id,
+            probability=prob,
+            actor_id=actor_id,
+        )
     except Exception:
         pass
 
@@ -320,6 +330,12 @@ def score_and_save_patient_prediction(
         disease_type=(visit.get("disease_type") if visit else None) or patient.get("disease_type"),
         patient_id=patient_id,
         visit_id=visit_id,
+    )
+    from app.services.emergency_service import maybe_flag_critical_readmission_emergency
+    maybe_flag_critical_readmission_emergency(
+        patient_id=patient_id,
+        probability=probability,
+        actor_id=actor_id,
     )
     preds = list_predictions_for_patient(patient_id, limit=1)
     if preds:
@@ -595,6 +611,7 @@ def get_patient_360_profile(patient_id: str) -> Patient360Response:
         visits=visits_resp.items,
         medical_history=medical_history,
         interventions=interventions,
+        emergency_cases=list_emergency_cases(patient_id=patient_id, limit=50),
         feedback=feedback,
         notes=notes,
         timeline=timeline,

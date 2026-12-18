@@ -5,7 +5,6 @@ import Link from 'next/link'
 import {
   Activity,
   AlertCircle,
-  CalendarDays,
   Check,
   ChevronRight,
   Clock,
@@ -17,7 +16,6 @@ import {
   X,
 } from 'lucide-react'
 import { PatientContactCard } from './patient-contact-card'
-import { BookAppointmentModal } from './appointments-view'
 
 type PriorityCategory = 'CALL_FIRST' | 'CALL_NEXT' | 'CALL_LATER'
 
@@ -140,7 +138,6 @@ export function AiPrioritizationView({
   const [detail, setDetail] = useState<DetailResponse | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [contactBusy, setContactBusy] = useState(false)
-  const [bookPid, setBookPid] = useState<string | null>(null)
 
   const loadQueue = useCallback(async () => {
     setLoading(true)
@@ -421,9 +418,6 @@ export function AiPrioritizationView({
                         <button type="button" className="small-action" onClick={() => void openPatientDetail(row.patient_id)}>
                           Explain &amp; Call <ChevronRight size={13} />
                         </button>
-                        <button type="button" className="small-action" onClick={() => setBookPid(row.patient_id)}>
-                          <CalendarDays size={13} /> Book
-                        </button>
                       </div>
                     </td>
                   </tr>
@@ -642,17 +636,6 @@ export function AiPrioritizationView({
             )}
           </aside>
         </div>
-      )}
-
-      {bookPid && (
-        <BookAppointmentModal
-          patientId={bookPid}
-          defaultType="follow_up"
-          sourceModule="ai_prioritization"
-          api={api}
-          onClose={() => setBookPid(null)}
-          onToast={onToast}
-        />
       )}
     </>
   )

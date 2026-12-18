@@ -267,6 +267,13 @@ def sync_hospital_patient_to_h3_weekly(patient_doc: dict[str, Any], probability:
     pid = str(patient_doc.get("patient_id") or "").strip().upper()
     if not pid or pid.startswith(("SYN-TEST-", "SYN-PH", "SYN-RVI", "SYN-CG", "SYN-P360", "SYN-VST", "SYN-MNT")):
         return None
+    if patient_doc.get("emergency_only"):
+        return None
+    try:
+        if database["emergency_cases"].find_one({"patient_id": str(patient_doc.get("patient_id") or "").strip()}, {"_id": 1}) is not None:
+            return None
+    except Exception:
+        pass
 
     ensure_competition_h3_indexes()
     prob = max(0.0, min(1.0, float(probability)))
@@ -448,6 +455,24 @@ def get_h3_weekly_prioritization_service(week_start: str | None = None, assigned
                 it["rank"] = idx
             items = combined
 
+    try:
+        emg_ids = {
+            str(pid).upper()
+            for pid in database["emergency_cases"].distinct("patient_id")
+            if pid
+        }
+    except Exception:
+        emg_ids = set()
+
+    if emg_ids:
+        items = [
+            it for it in items
+            if str(it.get("encounter_id") or "").upper() not in emg_ids
+            and str(it.get("patient_id") or "").upper() not in emg_ids
+        ]
+        for idx, it in enumerate(items, start=1):
+            it["rank"] = idx
+
     for it in items:
         if not it.get("scheduled_call_date") or not it.get("call_schedule_label"):
             s_date, s_label, _ = compute_call_schedule(it.get("discharge_date"), str(it.get("risk_category") or "low"))
@@ -545,6 +570,24 @@ def get_h3_weekly_report_service(week_start: str | None = None) -> H3WeeklyRepor
     staff_breakdown: dict[str, int] = {}
     priority_dist: dict[str, int] = {}
     status_dist: dict[str, int] = {}
+    try:
+        emg_ids = {
+            str(pid).upper()
+            for pid in database["emergency_cases"].distinct("patient_id")
+            if pid
+        }
+    except Exception:
+        emg_ids = set()
+
+    if emg_ids:
+        items = [
+            it for it in items
+            if str(it.get("encounter_id") or "").upper() not in emg_ids
+            and str(it.get("patient_id") or "").upper() not in emg_ids
+        ]
+        for idx, it in enumerate(items, start=1):
+            it["rank"] = idx
+
     for it in items:
         st = str(it.get("assigned_staff") or "Unassigned")
         pr = str(it.get("risk_category") or "unknown")
