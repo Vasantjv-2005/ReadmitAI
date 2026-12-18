@@ -40,6 +40,10 @@ type AiPriorityItem = {
   followup_status: string
   unsuccessful_attempts: number
   next_followup_date?: string | null
+  scheduled_call_date?: string | null
+  call_schedule_label?: string | null
+  call_window?: string
+  assigned_staff?: string | null
   primary_phone?: string | null
   alternate_phone?: string | null
   email?: string | null
@@ -52,6 +56,10 @@ type QueueResponse = {
   call_next_count: number
   call_later_count: number
   overdue_count: number
+  week1_count?: number
+  week2_count?: number
+  week3_plus_count?: number
+  weekly_capacity?: number
   items: AiPriorityItem[]
   policy_notice: string
   clinical_safety_notice: string
@@ -68,8 +76,8 @@ type DetailResponse = {
 
 function RiskBadgeAndBar({ value }: { value: number }) {
   const pct = Math.round(value * (value <= 1 ? 100 : 1))
-  const tone = pct >= 50 ? 'risk-high' : pct >= 30 ? 'risk-moderate' : 'risk-low'
-  const label = pct >= 50 ? 'High' : pct >= 30 ? 'Moderate' : 'Low'
+  const tone = pct >= 80 ? 'risk-critical' : pct >= 60 ? 'risk-high' : pct >= 30 ? 'risk-moderate' : 'risk-low'
+  const label = pct >= 80 ? 'Critical' : pct >= 60 ? 'High' : pct >= 30 ? 'Moderate' : 'Low'
   return (
     <div className="risk-meter">
       <div className="risk-track">
@@ -119,6 +127,7 @@ export function AiPrioritizationView({
   const [section, setSection] = useState<'overview' | 'analysis' | 'priority' | 'history' | 'tracking'>('priority')
   const [priorityFilter, setPriorityFilter] = useState('')
   const [riskFilter, setRiskFilter] = useState('')
+  const [windowFilter, setWindowFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [dischargeFrom, setDischargeFrom] = useState('')
   const [dischargeTo, setDischargeTo] = useState('')
@@ -139,6 +148,7 @@ export function AiPrioritizationView({
     const params = new URLSearchParams()
     if (priorityFilter) params.set('priority_category', priorityFilter)
     if (riskFilter) params.set('risk_category', riskFilter)
+    if (windowFilter) params.set('call_window', windowFilter)
     if (statusFilter) params.set('followup_status', statusFilter)
     if (dischargeFrom) params.set('discharge_from', dischargeFrom)
     if (dischargeTo) params.set('discharge_to', dischargeTo)
@@ -152,7 +162,7 @@ export function AiPrioritizationView({
     } finally {
       setLoading(false)
     }
-  }, [api, priorityFilter, riskFilter, statusFilter, dischargeFrom, dischargeTo, search])
+  }, [api, priorityFilter, riskFilter, windowFilter, statusFilter, dischargeFrom, dischargeTo, search])
 
   useEffect(() => {
     void loadQueue()
@@ -265,24 +275,24 @@ export function AiPrioritizationView({
 
       <div className="metric-grid four-metrics" style={{ marginBottom: '18px' }}>
         <article className="metric-card">
-          <div className="metric-top"><span>Eligible patients</span><span className="metric-icon blue"><Sparkles /></span></div>
+          <div className="metric-top"><span>Week 1 (Within 1 wk)</span><span className="metric-icon" style={{ background: '#fee2e2', color: '#dc2626', borderColor: '#fecaca' }}><PhoneCall /></span></div>
+          <div className="metric-value tabular">{data?.week1_count ?? '—'} / {data?.weekly_capacity ?? 50}</div>
+          <div className="metric-bottom"><span>2 Nurses + 1 Pharmacist cap ({data?.call_first_count ?? 0} Call First)</span></div>
+        </article>
+        <article className="metric-card">
+          <div className="metric-top"><span>Week 2 (Within 2 wks)</span><span className="metric-icon amber"><Clock /></span></div>
+          <div className="metric-value tabular">{data?.week2_count ?? '—'} / {data?.weekly_capacity ?? 50}</div>
+          <div className="metric-bottom"><span>Next 50 outreach capacity ({data?.call_next_count ?? 0} Call Next)</span></div>
+        </article>
+        <article className="metric-card">
+          <div className="metric-top"><span>Week 3+ / Routine</span><span className="metric-icon green"><Check /></span></div>
+          <div className="metric-value tabular">{data?.week3_plus_count ?? '—'}</div>
+          <div className="metric-bottom"><span>{data?.call_later_count ?? 0} Call Later · {data?.overdue_count ?? 0} overdue</span></div>
+        </article>
+        <article className="metric-card">
+          <div className="metric-top"><span>Total Eligible Cohort</span><span className="metric-icon blue"><Sparkles /></span></div>
           <div className="metric-value tabular">{data?.total_eligible ?? '—'}</div>
-          <div className="metric-bottom"><span>Discharged &amp; active cohort</span></div>
-        </article>
-        <article className="metric-card">
-          <div className="metric-top"><span>CALL FIRST</span><span className="metric-icon" style={{ background: '#fee2e2', color: '#dc2626', borderColor: '#fecaca' }}><PhoneCall /></span></div>
-          <div className="metric-value tabular">{data?.call_first_count ?? '—'}</div>
-          <div className="metric-bottom"><span>Highest policy priority</span></div>
-        </article>
-        <article className="metric-card">
-          <div className="metric-top"><span>CALL NEXT</span><span className="metric-icon amber"><Clock /></span></div>
-          <div className="metric-value tabular">{data?.call_next_count ?? '—'}</div>
-          <div className="metric-bottom"><span>Secondary outreach queue</span></div>
-        </article>
-        <article className="metric-card">
-          <div className="metric-top"><span>CALL LATER</span><span className="metric-icon green"><Check /></span></div>
-          <div className="metric-value tabular">{data?.call_later_count ?? '—'}</div>
-          <div className="metric-bottom"><span>Routine / scheduled ({data?.overdue_count ?? 0} overdue)</span></div>
+          <div className="metric-bottom"><span>Hospital + H3 patients ranked by risk</span></div>
         </article>
       </div>
 
@@ -311,11 +321,19 @@ export function AiPrioritizationView({
                 <option value="CALL_NEXT">CALL NEXT</option>
                 <option value="CALL_LATER">CALL LATER</option>
               </select>
+              <select className="filter-select" value={windowFilter} onChange={(e) => setWindowFilter(e.target.value)}>
+                <option value="">All call windows</option>
+                <option value="Week 1">Week 1 (Within 1 week · Max 50)</option>
+                <option value="Week 2">Week 2 (Within 2 weeks · Max 50)</option>
+                <option value="Week 3+">Week 3+ / Scheduled</option>
+                <option value="Routine">Routine / Completed</option>
+              </select>
               <select className="filter-select" value={riskFilter} onChange={(e) => setRiskFilter(e.target.value)}>
                 <option value="">All risk bands</option>
-                <option value="high">High (≥ 50%)</option>
-                <option value="moderate">Moderate (30–49%)</option>
-                <option value="normal">Low (&lt; 30%)</option>
+                <option value="critical">Critical (≥ 80%)</option>
+                <option value="high">High (60–79%)</option>
+                <option value="moderate">Moderate (30–59%)</option>
+                <option value="low">Low (&lt; 30%)</option>
               </select>
               <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
                 <option value="">All follow-up statuses</option>
@@ -353,6 +371,8 @@ export function AiPrioritizationView({
                   <th>Recommended Action</th>
                   <th>Key Contributing Factors</th>
                   <th>Discharged</th>
+                  <th>Call Window &amp; Staff</th>
+                  <th>Scheduled Date</th>
                   <th>Follow-up Status</th>
                   <th>Quick Actions</th>
                 </tr>
@@ -381,6 +401,14 @@ export function AiPrioritizationView({
                     <td>
                       {row.discharge_date || '—'}
                       <small className="table-sub">{row.days_since_discharge}d ago</small>
+                    </td>
+                    <td>
+                      <b>{row.call_window || 'Week 1 (Within 1 week)'}</b>
+                      {row.assigned_staff && <small className="table-sub">{row.assigned_staff}</small>}
+                    </td>
+                    <td>
+                      <b>{row.scheduled_call_date || row.next_followup_date || '—'}</b>
+                      {row.call_schedule_label && <small className="table-sub">{row.call_schedule_label}</small>}
                     </td>
                     <td>
                       <span className={`status-pill status-${row.followup_status === 'completed' ? 'completed' : row.followup_status === 'overdue' ? 'high' : 'pending'}`}>

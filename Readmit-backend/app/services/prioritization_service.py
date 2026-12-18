@@ -23,6 +23,7 @@ from app.schemas.call_list import (
     PriorityContactAttemptResponse,
 )
 from app.services.data_service import load_discharge_records
+from app.services.competition_h3_service import compute_call_schedule
 from app.services.explanation_service import explain_prediction
 from app.services.prediction_service import load_model
 
@@ -207,11 +208,13 @@ def build_normal_records(threshold: float = 0.30, limit: int = 50) -> NormalReco
 
 
 def _risk_category(probability: float) -> str:
-    if probability >= 0.50:
+    if probability >= 0.80:
+        return "critical"
+    if probability >= 0.60:
         return "high"
     if probability >= 0.30:
         return "moderate"
-    return "normal"
+    return "low"
 
 
 def _days_since(date_str: str | None) -> int:
@@ -324,10 +327,10 @@ def _score_patient_priority(
     score = round(min(max(score, 0.0), 150.0), 1)
 
     if followup_status != "completed" and (
-        score >= 65.0 or (probability >= 0.50 and followup_status in {"pending", "overdue", "no_answer", "voicemail"})
+        probability >= 0.60 or score >= 70.0
     ):
         category: PriorityCategory = "CALL_FIRST"
-        action = "Call first"
+        action = "Call first (Critical/High)" if probability >= 0.80 else "Call first"
     elif followup_status != "completed" and (score >= 40.0 or probability >= 0.30):
         category = "CALL_NEXT"
         action = "Call next"
@@ -428,6 +431,7 @@ def _evaluate_eligible_patients(limit: int = 200) -> list[dict]:
             open_high_gaps=high_gaps_by_pid.get(pid, 0),
             overdue_tasks=overdue_by_pid.get(pid, 0),
         )
+        s_date_pt, s_label_pt, _ = compute_call_schedule(doc.get("discharge_date"), _risk_category(prob))
         evaluated.append(
             {
                 "doc": doc,
@@ -443,18 +447,18 @@ def _evaluate_eligible_patients(limit: int = 200) -> list[dict]:
                 "unsuccessful_attempts": unsuccessful_attempts,
                 "last_contact_date": last_contact_date,
                 "next_followup_date": next_followup_date,
+                "scheduled_call_date": next_followup_date or s_date_pt,
+                "call_schedule_label": s_label_pt,
             }
         )
 
-    # Include all H3 patients from h3_weekly_prioritization ranked by risk rate
+    # Include all H3 patients from competition_h3_prioritization and competition_h3_predictions
     try:
-        h3_cursor = (
-            database["h3_weekly_prioritization"]
-            .find({}, {"_id": 0})
-            .sort("risk_score", -1)
-            .limit(500)
-        )
-        for h3 in h3_cursor:
+        h3_sources = [
+            *list(database["competition_h3_prioritization"].find({}, {"_id": 0}).sort("risk_score", -1).limit(500)),
+            *list(database["competition_h3_predictions"].find({}, {"_id": 0}).sort("risk_score", -1).limit(500)),
+        ]
+        for h3 in h3_sources:
             eid = str(h3.get("encounter_id") or h3.get("patient_id") or "").strip()
             if not eid or eid in seen_ids:
                 continue
@@ -474,19 +478,22 @@ def _evaluate_eligible_patients(limit: int = 200) -> list[dict]:
                 str(d.get("feature") or d) if isinstance(d, dict) else str(d)
                 for d in (h3.get("top_drivers") or [])[:4]
             ]
+            s_date, s_label, _ = compute_call_schedule(h3.get("discharge_date"), _risk_category(prob))
+            sched_date = str(h3.get("scheduled_call_date") or s_date)[:10]
+            sched_label = str(h3.get("call_schedule_label") or s_label)
+
             reasons = [f"H3 Model 30-day readmission risk ({pct}%)"]
             if h3.get("assigned_staff"):
                 reasons.append(f"Assigned to {h3['assigned_staff']}")
             if attempts > 0:
                 reasons.append(f"{attempts} prior call attempt(s)")
-            if h3.get("call_schedule_label"):
-                reasons.append(str(h3["call_schedule_label"]))
+            reasons.append(f"Scheduled: {sched_label}")
 
             score = round(prob * 100.0 + min(attempts * 6.0, 18.0) - (35.0 if fu_status == "completed" else 0.0), 1)
             score = max(score, 0.0)
-            if fu_status != "completed" and prob >= 0.50:
+            if fu_status != "completed" and prob >= 0.60:
                 cat: PriorityCategory = "CALL_FIRST"
-                act = "Call first"
+                act = "Call first (Critical)" if prob >= 0.80 else "Call first"
             elif fu_status != "completed" and prob >= 0.30:
                 cat = "CALL_NEXT"
                 act = "Call next"
@@ -505,7 +512,7 @@ def _evaluate_eligible_patients(limit: int = 200) -> list[dict]:
                     "doc": {
                         "patient_id": eid,
                         "patient_name": h3.get("patient_name") or eid,
-                        "disease_type": h3.get("primary_diagnosis") or h3.get("department") or "H3 Cohort",
+                        "disease_type": h3.get("primary_diagnosis") or h3.get("primary_dx_desc") or h3.get("department") or "H3 Cohort",
                         "discharge_date": str(h3.get("discharge_date") or h3.get("week_start") or "")[:10],
                         "primary_phone": h3.get("primary_phone"),
                         "alternate_phone": h3.get("alternate_phone"),
@@ -513,7 +520,7 @@ def _evaluate_eligible_patients(limit: int = 200) -> list[dict]:
                     },
                     "probability": prob,
                     "risk_category": _risk_category(prob),
-                    "prediction_date": str(h3.get("week_start") or "")[:10] or None,
+                    "prediction_date": str(h3.get("week_start") or h3.get("scored_at") or "")[:10] or None,
                     "priority_score": score,
                     "priority_category": cat,
                     "recommended_action": act,
@@ -522,7 +529,10 @@ def _evaluate_eligible_patients(limit: int = 200) -> list[dict]:
                     "followup_status": fu_status,
                     "unsuccessful_attempts": attempts,
                     "last_contact_date": last_contact_str,
-                    "next_followup_date": str(h3.get("scheduled_call_date") or "")[:10] or None,
+                    "next_followup_date": sched_date,
+                    "scheduled_call_date": sched_date,
+                    "call_schedule_label": sched_label,
+                    "assigned_staff": h3.get("assigned_staff"),
                 }
             )
     except Exception:
@@ -535,6 +545,39 @@ def _evaluate_eligible_patients(limit: int = 200) -> list[dict]:
             -x["priority_score"],
         )
     )
+
+    # Divide active outreach across Week 1 (max 50: 2 Nurses + 1 Pharmacist) and Week 2 (next 50)
+    active_slot = 0
+    staff_cycle = (["Nurse 1"] * 20) + (["Nurse 2"] * 20) + (["Pharmacist"] * 10)
+    for entry in evaluated:
+        if entry["followup_status"] == "completed" or entry["probability"] < 0.30:
+            entry["call_window"] = "Routine / Completed"
+            if entry["followup_status"] != "completed" and entry["probability"] < 0.30:
+                entry["priority_category"] = "CALL_LATER"
+                entry["recommended_action"] = "Routine follow-up"
+            continue
+        active_slot += 1
+        if active_slot <= 50:
+            entry["call_window"] = "Week 1 (Within 1 week)"
+            if not entry.get("assigned_staff"):
+                entry["assigned_staff"] = staff_cycle[(active_slot - 1) % 50]
+            if entry["probability"] >= 0.60:
+                entry["priority_category"] = "CALL_FIRST"
+                entry["recommended_action"] = "Call first · Week 1"
+            else:
+                entry["priority_category"] = "CALL_NEXT"
+                entry["recommended_action"] = "Call next · Week 1"
+        elif active_slot <= 100:
+            entry["call_window"] = "Week 2 (Within 2 weeks)"
+            if not entry.get("assigned_staff"):
+                entry["assigned_staff"] = staff_cycle[(active_slot - 1) % 50]
+            entry["priority_category"] = "CALL_NEXT"
+            entry["recommended_action"] = "Call within 2 weeks"
+        else:
+            entry["call_window"] = "Week 3+ / Scheduled"
+            entry["priority_category"] = "CALL_LATER"
+            entry["recommended_action"] = "Schedule follow-up"
+
     return evaluated
 
 
@@ -542,6 +585,7 @@ def build_ai_priority_queue(
     *,
     priority_category: str | None = None,
     risk_category: str | None = None,
+    call_window: str | None = None,
     discharge_from: str | None = None,
     discharge_to: str | None = None,
     followup_status: str | None = None,
@@ -573,6 +617,10 @@ def build_ai_priority_queue(
                 followup_status=entry["followup_status"],
                 unsuccessful_attempts=entry["unsuccessful_attempts"],
                 next_followup_date=entry["next_followup_date"],
+                scheduled_call_date=entry.get("scheduled_call_date"),
+                call_schedule_label=entry.get("call_schedule_label"),
+                call_window=entry.get("call_window", "Week 1 (Within 1 week)"),
+                assigned_staff=entry.get("assigned_staff"),
                 primary_phone=doc.get("primary_phone"),
                 alternate_phone=doc.get("alternate_phone"),
                 email=doc.get("email"),
@@ -587,7 +635,12 @@ def build_ai_priority_queue(
     if priority_category:
         filtered = [i for i in filtered if i.priority_category == priority_category]
     if risk_category:
-        filtered = [i for i in filtered if i.risk_category == risk_category]
+        if risk_category == "normal":
+            filtered = [i for i in filtered if i.risk_category in {"low", "normal"}]
+        else:
+            filtered = [i for i in filtered if i.risk_category == risk_category]
+    if call_window:
+        filtered = [i for i in filtered if i.call_window.startswith(call_window)]
     if discharge_from:
         filtered = [i for i in filtered if i.discharge_date >= discharge_from]
     if discharge_to:
@@ -610,6 +663,10 @@ def build_ai_priority_queue(
         call_next_count=sum(1 for i in all_items if i.priority_category == "CALL_NEXT"),
         call_later_count=sum(1 for i in all_items if i.priority_category == "CALL_LATER"),
         overdue_count=sum(1 for i in all_items if i.followup_status == "overdue"),
+        week1_count=sum(1 for i in all_items if i.call_window.startswith("Week 1")),
+        week2_count=sum(1 for i in all_items if i.call_window.startswith("Week 2")),
+        week3_plus_count=sum(1 for i in all_items if not i.call_window.startswith("Week 1") and not i.call_window.startswith("Week 2")),
+        weekly_capacity=50,
         items=filtered[:limit],
         policy_notice=(
             "Ranked by calibrated 30-day readmission risk, discharge recency, "
@@ -629,7 +686,10 @@ def get_ai_priority_detail(patient_id: str, current_user: UserResponse) -> AiPri
     patient = get_patient_record(patient_id)
     h3_doc = None
     if patient is None:
-        h3_doc = database["h3_weekly_prioritization"].find_one({"encounter_id": patient_id}, {"_id": 0})
+        h3_doc = (
+            database["competition_h3_prioritization"].find_one({"encounter_id": patient_id}, {"_id": 0})
+            or database["competition_h3_predictions"].find_one({"encounter_id": patient_id}, {"_id": 0})
+        )
         if h3_doc is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient record not found.")
 
@@ -722,7 +782,10 @@ def record_priority_contact_attempt(
     patient = get_patient_record(patient_id)
     h3_doc = None
     if patient is None:
-        h3_doc = database["h3_weekly_prioritization"].find_one({"encounter_id": patient_id}, {"_id": 0})
+        h3_doc = (
+            database["competition_h3_prioritization"].find_one({"encounter_id": patient_id}, {"_id": 0})
+            or database["competition_h3_predictions"].find_one({"encounter_id": patient_id}, {"_id": 0})
+        )
         if h3_doc is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient record not found.")
 

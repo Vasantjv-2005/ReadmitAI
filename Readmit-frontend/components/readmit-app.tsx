@@ -610,7 +610,7 @@ function RegisterPage({ name, email, password, role, hospitalName, patientId, se
         </section>
       </>
     }
-    function RiskMeter({ value }: { value: unknown }) { const pct = typeof value === 'number' ? Math.round(value * (value <= 1 ? 100 : 1)) : null; const tone = pct === null ? '' : pct >= 50 ? 'risk-high' : pct >= 30 ? 'risk-moderate' : 'risk-low'; const label = pct === null ? '' : pct >= 50 ? 'High' : pct >= 30 ? 'Moderate' : 'Low'; return <div className="risk-meter"><div className="risk-track"><span className={tone} style={{ width: `${Math.max(pct || 0, 3)}%` }} /></div><b className={`tabular ${tone}`}>{pct === null ? '—' : `${pct}%`}</b>{label && <span className={`risk-band-label ${tone}`}>{label}</span>}</div> }
+    function RiskMeter({ value }: { value: unknown }) { const pct = typeof value === 'number' ? Math.round(value * (value <= 1 ? 100 : 1)) : null; const tone = pct === null ? '' : pct >= 80 ? 'risk-critical' : pct >= 60 ? 'risk-high' : pct >= 30 ? 'risk-moderate' : 'risk-low'; const label = pct === null ? '' : pct >= 80 ? 'Critical' : pct >= 60 ? 'High' : pct >= 30 ? 'Moderate' : 'Low'; return <div className="risk-meter"><div className="risk-track"><span className={tone} style={{ width: `${Math.max(pct || 0, 3)}%` }} /></div><b className={`tabular ${tone}`}>{pct === null ? '—' : `${pct}%`}</b>{label && <span className={`risk-band-label ${tone}`}>{label}</span>}</div> }
     function OutcomeBar({ label, value, tint }: { label: string; value: unknown; tint: string }) { return <div className="outcome-row"><span>{label}</span><div className="outcome-track"><i className={tint} style={{ width: typeof value === 'number' ? `${Math.min(value, 100)}%` : '0%' }} /></div><b className="tabular">{number(value)}</b></div> }
 
     function PatientsPage({ role, onToast }: { role: Role; onToast: (v: string) => void }) {
@@ -1151,8 +1151,8 @@ function RegisterPage({ name, email, password, role, hospitalName, patientId, se
       const explanation = result?.explanation || {}
       const score = prediction.probability ?? prediction.readmission_probability ?? prediction.risk_probability ?? prediction.score
       const scorePct = typeof score === 'number' ? Math.round(score * (score <= 1 ? 100 : 1)) : null
-      const ringTone = scorePct === null ? '' : scorePct >= 50 ? 'risk-high' : scorePct >= 30 ? 'risk-moderate' : 'risk-low'
-      const ringLabel = scorePct === null ? 'Model estimate' : scorePct >= 50 ? 'High risk (≥ 50%)' : scorePct >= 30 ? 'Moderate risk (30–49%)' : 'Low risk (< 30%)'
+      const ringTone = scorePct === null ? '' : scorePct >= 80 ? 'risk-critical' : scorePct >= 60 ? 'risk-high' : scorePct >= 30 ? 'risk-moderate' : 'risk-low'
+      const ringLabel = scorePct === null ? 'Model estimate' : scorePct >= 80 ? 'Critical risk (≥ 80%)' : scorePct >= 60 ? 'High risk (60–79%)' : scorePct >= 30 ? 'Moderate risk (30–59%)' : 'Low risk (< 30%)'
       const features = asList<any>(explanation.explanations ?? explanation.contributions ?? explanation.feature_contributions)
       return <>
         <PageHeading eyebrow="MODEL WORKSPACE" title="Risk & explainability" description="Explore a model-estimated 30-day risk alongside contributing factors and patient contact details." />

@@ -59,6 +59,10 @@ class AiPriorityItem(BaseModel):
     followup_status: str = "pending"
     unsuccessful_attempts: int = 0
     next_followup_date: str | None = None
+    scheduled_call_date: str | None = None
+    call_schedule_label: str | None = None
+    call_window: str = "Week 1 (Within 1 week)"
+    assigned_staff: str | None = None
     primary_phone: str | None = None
     alternate_phone: str | None = None
     email: str | None = None
@@ -71,6 +75,10 @@ class AiPriorityQueueResponse(BaseModel):
     call_next_count: int
     call_later_count: int
     overdue_count: int
+    week1_count: int = 0
+    week2_count: int = 0
+    week3_plus_count: int = 0
+    weekly_capacity: int = 50
     items: list[AiPriorityItem]
     policy_notice: str
     clinical_safety_notice: str

@@ -60,7 +60,8 @@ def get_normal_records(
 @router.get("/ai-queue", response_model=AiPriorityQueueResponse)
 def get_ai_priority_queue_endpoint(
     priority_category: str | None = Query(default=None, pattern="^(CALL_FIRST|CALL_NEXT|CALL_LATER)$"),
-    risk_category: str | None = Query(default=None, pattern="^(high|moderate|normal)$"),
+    risk_category: str | None = Query(default=None, pattern="^(critical|high|moderate|low|normal)$"),
+    call_window: str | None = Query(default=None, max_length=40),
     discharge_from: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     discharge_to: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
     followup_status: str | None = Query(default=None, max_length=32),
@@ -71,6 +72,7 @@ def get_ai_priority_queue_endpoint(
     return build_ai_priority_queue(
         priority_category=priority_category,
         risk_category=risk_category,
+        call_window=call_window,
         discharge_from=discharge_from,
         discharge_to=discharge_to,
         followup_status=followup_status,
