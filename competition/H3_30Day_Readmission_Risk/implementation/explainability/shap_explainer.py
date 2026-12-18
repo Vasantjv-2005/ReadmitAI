@@ -77,7 +77,9 @@ def _compute_shap_matrix(bundle: dict[str, Any], X: pd.DataFrame) -> tuple[np.nd
             pass
 
     if model_name == "logistic_regression":
-        explainer = shap.LinearExplainer(model, arr)
+        # Use standardized training mean (zeros) when explaining small batches/single rows
+        bg = arr if len(arr) >= 50 else np.zeros((1, arr.shape[1]), dtype=float)
+        explainer = shap.LinearExplainer(model, bg)
         sv = explainer.shap_values(arr)
         return np.asarray(sv, dtype=float), "LinearExplainer"
 

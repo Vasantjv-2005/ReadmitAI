@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.routes.appointments import router as appointments_router
 from app.api.routes.audit import router as audit_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.care_gaps import router as care_gaps_router
@@ -19,6 +20,7 @@ from app.api.routes.discharge_followups import (
 from app.api.routes.explanations import router as explanations_router
 from app.api.routes.health import router as health_router
 from app.api.routes.interventions import router as interventions_router
+from app.api.routes.medical_documents import router as medical_documents_router
 from app.api.routes.model_versions import router as model_versions_router
 from app.api.routes.monitoring import router as monitoring_router
 from app.api.routes.patients import router as patients_router
@@ -32,14 +34,21 @@ from app.api.routes.repeat_visit_intelligence import (
 from app.api.routes.reports import router as reports_router
 from app.api.routes.visits import router as visits_router
 from app.core.config import settings
+from app.repositories.appointment_repository import ensure_appointment_indexes
 from app.repositories.audit_repository import log_audit_event
 from app.repositories.competition_h3_repository import ensure_competition_h3_indexes
+from app.repositories.medical_document_repository import ensure_medical_document_indexes
 from app.services.care_gap_scheduler import care_gap_monitor_loop
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    ensure_competition_h3_indexes()
+    try:
+        ensure_competition_h3_indexes()
+        ensure_appointment_indexes()
+        ensure_medical_document_indexes()
+    except Exception:
+        pass
     scheduler_task = None
     if settings.care_gap_scheduler_enabled:
         scheduler_task = asyncio.create_task(care_gap_monitor_loop())
@@ -115,4 +124,6 @@ app.include_router(repeat_visit_intelligence_router, prefix=settings.api_prefix)
 app.include_router(discharge_followups_router, prefix=settings.api_prefix)
 app.include_router(care_gaps_router, prefix=settings.api_prefix)
 app.include_router(pharmacy_router, prefix=settings.api_prefix)
+app.include_router(appointments_router, prefix=settings.api_prefix)
 app.include_router(competition_h3_router, prefix=settings.api_prefix)
+app.include_router(medical_documents_router, prefix=settings.api_prefix)

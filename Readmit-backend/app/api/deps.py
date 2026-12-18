@@ -74,6 +74,8 @@ def get_current_user_with_claims(
         name=user_doc["name"],
         email_normalized=user_doc["email_normalized"],
         role=user_doc["role"],
+        hospital_name=user_doc.get("hospital_name"),
+        patient_id=user_doc.get("patient_id"),
         is_active=user_doc["is_active"],
         created_at=user_doc["created_at"],
         updated_at=user_doc["updated_at"],

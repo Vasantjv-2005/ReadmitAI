@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.security import decode_access_token, generate_csrf_token
 from app.schemas.auth import (
     LoginRequest,
+    PatientLoginRequest,
     RegisterRequest,
     TokenResponse,
     UserCreateRequest,
@@ -18,6 +19,7 @@ from app.schemas.auth import (
     UserStatusUpdate,
 )
 from app.services.auth_service import (
+    authenticate_patient_by_id,
     authenticate_user,
     change_user_role,
     change_user_status,
@@ -42,6 +44,40 @@ def login(
         password=payload.password,
         client_ip=client_ip,
         hospital_name=payload.hospital_name,
+    )
+
+    csrf_token = generate_csrf_token()
+    response.set_cookie(
+        key=settings.auth_cookie_name,
+        value=token_response.access_token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+        max_age=token_response.expires_in,
+        path="/",
+    )
+    response.set_cookie(
+        key=settings.csrf_cookie_name,
+        value=csrf_token,
+        httponly=False,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+        max_age=token_response.expires_in,
+        path="/",
+    )
+    return token_response
+
+
+@router.post("/patient-login", response_model=TokenResponse)
+def patient_login(
+    payload: PatientLoginRequest,
+    request: Request,
+    response: Response,
+) -> TokenResponse:
+    client_ip = request.client.host if request.client else "unknown"
+    token_response = authenticate_patient_by_id(
+        patient_id=payload.patient_id,
+        client_ip=client_ip,
     )
 
     csrf_token = generate_csrf_token()

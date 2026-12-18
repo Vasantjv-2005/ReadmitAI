@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     razorpay_payment_page_url: str = "https://razorpay.me/@jvasant"
     frontend_base_url: str = "http://localhost:3000"
 
+    calcom_booking_url: str = "https://cal.com/vasant-jevengekarwork-oe5n4x/readmit-ai?overlayCalendar=true"
+    calcom_api_key: str = ""
+    calcom_webhook_secret: str = ""
+    calcom_api_base_url: str = "https://api.cal.com/v2"
+
     @field_validator("jwt_secret_key")
     @classmethod
     def validate_jwt_secret_key(cls, value: str) -> str:

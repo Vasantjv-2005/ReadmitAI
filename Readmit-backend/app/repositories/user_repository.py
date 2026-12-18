@@ -21,6 +21,10 @@ def ensure_user_indexes() -> None:
         [("role", ASCENDING), ("is_active", ASCENDING)],
         name="idx_user_role_active",
     )
+    collection.create_index(
+        [("patient_id", ASCENDING)],
+        name="idx_user_patient_id",
+    )
 
 
 def _serialize(doc: dict) -> dict:
@@ -36,8 +40,9 @@ def create_user(
     role: str,
     is_active: bool = True,
     hospital_name: str | None = None,
+    patient_id: str | None = None,
 ) -> dict:
-    """Insert a new staff user document and return serialized fields."""
+    """Insert a new staff or patient user document and return serialized fields."""
     now = datetime.now(timezone.utc)
     document = {
         "name": name,
@@ -53,6 +58,8 @@ def create_user(
         clean_hosp = hospital_name.strip()
         document["hospital_name"] = clean_hosp
         document["hospital_name_normalized"] = clean_hosp.lower()
+    if patient_id and patient_id.strip():
+        document["patient_id"] = patient_id.strip()
     result = database[COLLECTION_NAME].insert_one(document)
     document["_id"] = result.inserted_id
     return _serialize(document)
@@ -61,6 +68,17 @@ def create_user(
 def get_user_by_email(email_normalized: str) -> dict | None:
     """Fetch a user document (including password_hash) by normalized email."""
     doc = database[COLLECTION_NAME].find_one({"email_normalized": email_normalized})
+    return _serialize(doc) if doc else None
+
+
+def get_user_by_patient_id(patient_id: str) -> dict | None:
+    """Fetch a patient portal user document by linked patient_id."""
+    pid = patient_id.strip()
+    if not pid:
+        return None
+    doc = database[COLLECTION_NAME].find_one(
+        {"role": "patient", "patient_id": {"$regex": f"^{pid}$", "$options": "i"}}
+    )
     return _serialize(doc) if doc else None
 
 

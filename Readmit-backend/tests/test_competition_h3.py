@@ -87,11 +87,22 @@ def test_h3_mongodb_collections_sync_weekly_and_interventions():
 
     assert database[H3_PREDICTIONS_COL].count_documents({"split": "test"}) == 5486
 
-    # Weekly Top-50 prioritization & Monday report
+    # Weekly Top-50 prioritization & Monday report (26 H3 weeks + any live hospital weeks)
     wk_data = get_h3_weekly_prioritization_service()
-    assert len(wk_data["weeks"]) == 26
+    assert len(wk_data["weeks"]) >= 26
     assert 1 <= len(wk_data["items"]) <= 50
     first_item = wk_data["items"][0]
+    assert "scheduled_call_date" in first_item
+    assert "call_schedule_label" in first_item
+
+    # Verify call-schedule rules (next-day for critical/high, +2d moderate, +7d next week for low)
+    from app.services.competition_h3_service import compute_call_schedule
+    d_high, lbl_high, wk_high = compute_call_schedule("2026-12-15", "high")
+    d_mod, lbl_mod, wk_mod = compute_call_schedule("2026-12-15", "moderate")
+    d_low, lbl_low, wk_low = compute_call_schedule("2026-12-15", "low")
+    assert d_high == "2026-12-16" and "Next-day" in lbl_high
+    assert d_mod == "2026-12-17" and "48-hour" in lbl_mod
+    assert d_low == "2026-12-22" and "Next-week" in lbl_low and wk_low != wk_high
 
     # SHAP explanation on-the-fly for top encounter
     exp_res = get_h3_encounter_explanation_service(first_item["encounter_id"])

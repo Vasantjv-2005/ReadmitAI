@@ -108,6 +108,35 @@ def create_patient(
             detail="Patient record already exists.",
         ) from exc
 
+    try:
+        from app.schemas.prediction import PredictionRequest
+        from app.services.competition_h3_service import sync_hospital_patient_to_h3_weekly
+        from app.services.prediction_service import predict_readmission
+        from app.services.prediction_storage_service import save_prediction_result
+
+        pred_req = PredictionRequest(
+            age=int(created.get("age") or 50),
+            sex=str(created.get("sex") or "female"),
+            payer=str(created.get("payer") or "Medicare"),
+            prior_admissions_12m=int(created.get("prior_admissions_12m") or 0),
+            ed_visits_12m=int(created.get("ed_visits_12m") or 0),
+            chronic_condition_count=int(created.get("chronic_condition_count") or 0),
+            length_of_stay_days=int(created.get("length_of_stay_days") or 1),
+            medication_count=int(created.get("medication_count") or 0),
+            discharge_disposition=str(created.get("discharge_disposition") or "home"),
+            follow_up_scheduled=int(created.get("follow_up_scheduled") or 0),
+        )
+        prob = float(predict_readmission(pred_req))
+        save_prediction_result(
+            prob,
+            patient_name=created.get("patient_name"),
+            disease_type=created.get("disease_type"),
+            patient_id=patient_id,
+        )
+        sync_hospital_patient_to_h3_weekly(created, prob)
+    except Exception:
+        pass
+
     log_audit_event(
         event_type="patient_created",
         resource_type="patient_records",

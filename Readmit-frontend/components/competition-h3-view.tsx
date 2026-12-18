@@ -1,7 +1,9 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { Activity, AlertCircle, Check, ClipboardList, Download, FileChartColumn, RefreshCw, Search, ShieldCheck, Sparkles, Users } from 'lucide-react'
+import { Activity, AlertCircle, ArrowLeft, CalendarDays, Check, ClipboardList, Download, FileChartColumn, RefreshCw, Search, ShieldCheck, Sparkles, Users } from 'lucide-react'
+import { BookAppointmentModal } from './appointments-view'
 
 type Role = 'admin' | 'clinician' | 'care_team' | 'pharmacist'
 
@@ -16,6 +18,7 @@ export function CompetitionH3View({
 }) {
   const [tab, setTab] = useState<'overview' | 'audit' | 'models' | 'weekly' | 'explorer' | 'fairness' | 'interventions'>('overview')
   const [busy, setBusy] = useState(false)
+  const [bookOpen, setBookOpen] = useState(false)
   const [error, setError] = useState('')
   const [auditData, setAuditData] = useState<any>(null)
   const [metricsData, setMetricsData] = useState<any>(null)
@@ -27,6 +30,7 @@ export function CompetitionH3View({
   const [predsData, setPredsData] = useState<any>(null)
   const [predQuery, setPredQuery] = useState('')
   const [selectedExp, setSelectedExp] = useState<any>(null)
+  const [bookPatientId, setBookPatientId] = useState<string | null>(null)
   const [interventions, setInterventions] = useState<any[]>([])
 
   const canSync = role === 'admin' || role === 'clinician'
@@ -253,15 +257,37 @@ export function CompetitionH3View({
             <div className="table-wrap">
               <table>
                 <thead>
-                  <tr><th>Rank</th><th>Encounter / Patient</th><th>Dept / Primary Dx</th><th>Risk</th><th>Staff</th><th>CareGaps &amp; Suggested Action</th><th>Status</th><th>Actions</th></tr>
+                  <tr><th>Rank</th><th>Encounter / Patient</th><th>Dept / Primary Dx</th><th>Risk</th><th>Scheduled Call</th><th>Staff</th><th>CareGaps &amp; Suggested Action</th><th>Status</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
                   {weeklyItems.map((it) => (
                     <tr key={it.encounter_id}>
                       <td><b>#{it.rank}</b></td>
-                      <td><code>{it.encounter_id}</code><div><small>{it.patient_id} · {it.discharge_date}</small></div></td>
+                      <td><b>{it.patient_name || it.encounter_id}</b><div><small><code>{it.encounter_id}</code>{it.patient_name ? '' : ` · ${it.patient_id}`} · {it.discharge_date}</small></div></td>
                       <td>{it.department}<div><small>{it.primary_dx_code} · {it.n_discharge_medications} meds</small></div></td>
-                      <td><b>{(Number(it.risk_score) * 100).toFixed(1)}%</b><div><span className={`status-pill status-${it.risk_category === 'critical' || it.risk_category === 'high' ? 'high' : 'pending'}`}>{it.risk_category}</span></div></td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <div style={{ width: '58px', height: '7px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
+                            <div style={{
+                              width: `${Math.min(100, Math.max(4, Math.round(Number(it.risk_score) * 100)))}%`,
+                              height: '100%',
+                              borderRadius: '999px',
+                              background: it.risk_category === 'critical' || it.risk_category === 'high' ? '#dc2626' : it.risk_category === 'moderate' ? '#d97706' : '#2563eb',
+                            }} />
+                          </div>
+                          <b style={{ color: it.risk_category === 'critical' || it.risk_category === 'high' ? '#b91c1c' : it.risk_category === 'moderate' ? '#b45309' : '#1d4ed8' }}>{(Number(it.risk_score) * 100).toFixed(1)}%</b>
+                        </div>
+                        <div style={{ marginTop: '4px' }}>
+                          <span className="status-pill" style={
+                            it.risk_category === 'critical' || it.risk_category === 'high'
+                              ? { background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }
+                              : it.risk_category === 'moderate'
+                                ? { background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }
+                                : { background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }
+                          }>{it.risk_category}</span>
+                        </div>
+                      </td>
+                      <td><b>{it.call_schedule_label || 'Next-day urgent call'}</b><div><small>{it.scheduled_call_date || it.discharge_date}</small></div></td>
                       <td>
                         <select value={it.assigned_staff} onChange={(e) => void updateCallRow(it.week_start, it.encounter_id, { assigned_staff: e.target.value })}>
                           <option value="Nurse 1">Nurse 1</option>
@@ -277,6 +303,8 @@ export function CompetitionH3View({
                       </td>
                       <td>
                         <div className="admin-row-actions">
+                          <Link className="small-action" href={`/patients/${encodeURIComponent(it.encounter_id)}`}>360° Profile</Link>
+                          <button className="small-action" disabled={busy} onClick={() => setBookPatientId(it.encounter_id)}><CalendarDays />Book Appointment</button>
                           <button className="small-action" disabled={busy} onClick={() => void inspectExplain(it.encounter_id)}><Sparkles />Explain</button>
                           <button className="small-action" disabled={busy} onClick={() => void createH3Intervention(it)}><Check />Assign</button>
                         </div>
@@ -372,18 +400,23 @@ export function CompetitionH3View({
           </div>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Encounter</th><th>Patient</th><th>Discharge</th><th>Dept / Dx</th><th>Risk</th><th>Action</th></tr></thead>
+              <thead><tr><th>Encounter</th><th>Patient</th><th>Discharge</th><th>Dept / Dx</th><th>Risk</th><th>Monday Call Analysis</th><th>Action</th></tr></thead>
               <tbody>
-                {(predsData?.items || []).map((p: any) => (
-                  <tr key={p.encounter_id}>
-                    <td><code>{p.encounter_id}</code></td>
-                    <td>{p.patient_id}</td>
-                    <td>{p.discharge_date}</td>
-                    <td>{p.department} · {p.primary_dx_code}</td>
-                    <td><b>{(Number(p.risk_score) * 100).toFixed(1)}%</b> ({p.risk_category})</td>
-                    <td><button className="small-action" onClick={() => void inspectExplain(p.encounter_id)}><Sparkles />Explain</button></td>
-                  </tr>
-                ))}
+                {(predsData?.items || []).map((p: any) => {
+                  const isHigh = Number(p.risk_score) >= 0.45 || p.risk_category === 'critical' || p.risk_category === 'high';
+                  const callStaff = Number(p.n_discharge_medications || 0) >= 5 ? 'Pharmacist' : 'Nurse 1 / Nurse 2';
+                  return (
+                    <tr key={p.encounter_id}>
+                      <td><code>{p.encounter_id}</code></td>
+                      <td>{p.patient_id}</td>
+                      <td>{p.discharge_date}<div><small>Week of {p.discharge_week_start}</small></div></td>
+                      <td>{p.department} · {p.primary_dx_code}</td>
+                      <td><b style={{ color: isHigh ? '#b91c1c' : '#b45309' }}>{(Number(p.risk_score) * 100).toFixed(1)}%</b> ({p.risk_category})</td>
+                      <td><b>{isHigh ? `Call on Monday (${callStaff})` : 'Standard follow-up'}</b></td>
+                      <td><div className="admin-row-actions"><Link className="small-action" href={`/patients/${encodeURIComponent(p.encounter_id)}`}>360° Profile</Link><button className="small-action" onClick={() => void inspectExplain(p.encounter_id)}><Sparkles />Explain</button></div></td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -459,6 +492,184 @@ export function CompetitionH3View({
             </p>
           </section>
         </div>
+      )}
+      {bookPatientId && (
+        <BookAppointmentModal
+          patientId={bookPatientId}
+          sourceModule="weekly_top50"
+          api={api}
+          onClose={() => setBookPatientId(null)}
+          onToast={onToast}
+        />
+      )}
+    </div>
+  )
+}
+
+export function H3Patient360View({
+  encounterId,
+  api,
+  onToast,
+}: {
+  encounterId: string
+  api: <T>(path: string, init?: RequestInit) => Promise<T>
+  onToast: (msg: string) => void
+}) {
+  const [data, setData] = useState<any>(null)
+  const [interventions, setInterventions] = useState<any[]>([])
+  const [busy, setBusy] = useState(false)
+  const [bookOpen, setBookOpen] = useState(false)
+  const [error, setError] = useState('')
+
+  const load = useCallback(async () => {
+    setError('')
+    try {
+      const [expRes, intRes] = await Promise.all([
+        api<any>(`/api/v1/competition/h3/predictions/${encodeURIComponent(encounterId)}/explanation`),
+        api<any[]>(`/api/v1/competition/h3/interventions?encounter_id=${encodeURIComponent(encounterId)}`),
+      ])
+      setData(expRes)
+      setInterventions(Array.isArray(intRes) ? intRes : [])
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to load H3 Patient 360° profile.')
+    }
+  }, [api, encounterId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const pred = data?.prediction || {}
+  const exp = data?.explanation || {}
+
+  async function assignStaff(staffRole: 'Nurse 1' | 'Nurse 2' | 'Pharmacist') {
+    if (!pred?.discharge_week_start) return
+    setBusy(true)
+    try {
+      await Promise.all([
+        api('/api/v1/competition/h3/interventions', {
+          method: 'POST',
+          body: JSON.stringify({
+            encounter_id: encounterId,
+            week_start: pred.discharge_week_start,
+            assigned_staff: staffRole,
+            intervention_type: staffRole === 'Pharmacist' ? 'Pharmacist medication reconciliation review' : 'Post-discharge nurse follow-up call',
+            priority: pred.risk_category === 'critical' ? 'critical' : 'high',
+          }),
+        }),
+        api(`/api/v1/competition/h3/prioritization/${encodeURIComponent(pred.discharge_week_start)}/${encodeURIComponent(encounterId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ assigned_staff: staffRole }),
+        }).catch(() => null),
+      ])
+      onToast(`Assigned ${staffRole} to ${encounterId} (synced to H3 Competition).`)
+      await load()
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : 'Assignment failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="dashboard-stack">
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">H3 PATIENT 360° PROFILE</div>
+          <h1>{pred.patient_id || encounterId}</h1>
+          <p>Encounter: <code>{encounterId}</code> · {pred.department || '—'} · Discharged {pred.discharge_date || '—'} · Week of {pred.discharge_week_start || '—'}</p>
+        </div>
+        <div className="heading-action" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <button className="primary-button" type="button" onClick={() => setBookOpen(true)}><CalendarDays /> Book Appointment</button>
+          <Link href="/patients" className="secondary-button"><ArrowLeft /> All patients</Link>
+        </div>
+      </div>
+
+      {error && <div className="error-banner"><AlertCircle /><span>{error}</span></div>}
+
+      <div className="clinic-bento-grid">
+        <div className="clinic-num-card">
+          <div className="clinic-num-top"><span className="clinic-num-index" style={{ fontSize: '12px' }}>RISK</span></div>
+          <h3>{pred.risk_score !== undefined ? `${(Number(pred.risk_score) * 100).toFixed(1)}%` : '—'}</h3>
+          <p>Tier: <b>{pred.risk_category || '—'}</b> · Model: {pred.model_version || 'h3-v1.0.0'}</p>
+        </div>
+        <div className="clinic-num-card">
+          <div className="clinic-num-top"><span className="clinic-num-index" style={{ fontSize: '12px' }}>DEMOGRAPHICS</span></div>
+          <h3>{pred.age ?? '—'} yrs · {pred.sex || '—'}</h3>
+          <p>Payer: {pred.payer_type || '—'}</p>
+        </div>
+        <div className="clinic-num-card">
+          <div className="clinic-num-top"><span className="clinic-num-index" style={{ fontSize: '12px' }}>DIAGNOSIS</span></div>
+          <h3>{pred.primary_dx_code || '—'}</h3>
+          <p>{pred.primary_dx_desc || 'Not recorded'}</p>
+        </div>
+        <div className="clinic-num-card">
+          <div className="clinic-num-top"><span className="clinic-num-index" style={{ fontSize: '12px' }}>DISCHARGE</span></div>
+          <h3>{pred.n_discharge_medications ?? 0} Meds</h3>
+          <p>Follow-up scheduled: <b>{pred.followup_scheduled || 'Not recorded'}</b></p>
+        </div>
+      </div>
+
+      <div className="overview-grid">
+        <section className="surface-card call-card">
+          <div className="section-heading"><div><div className="eyebrow">SHAP EXPLAINABILITY</div><h2>Why This Patient Is Ranked High</h2></div></div>
+          <p style={{ fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>{exp.plain_language_summary || 'Loading explanation…'}</p>
+          <h4 style={{ marginTop: '12px' }}>Top Risk-Increasing Factors</h4>
+          {(exp.top_positive_contributors || []).length ? (exp.top_positive_contributors || []).map((f: any) => (
+            <div key={f.feature} className="breakdown-row"><span>{f.label}</span><b>+{Number(f.shap_value).toFixed(4)}</b></div>
+          )) : <p style={{ fontSize: '12px', color: '#475569' }}>No positive risk factors above threshold.</p>}
+          <h4 style={{ marginTop: '12px' }}>Factors Associated with Lower Risk</h4>
+          {(exp.top_lower_risk_factors || []).length ? (exp.top_lower_risk_factors || []).map((f: any) => (
+            <div key={f.feature} className="breakdown-row"><span>{f.label}</span><b>{Number(f.shap_value).toFixed(4)}</b></div>
+          )) : <p style={{ fontSize: '12px', color: '#475569' }}>None.</p>}
+          <p style={{ marginTop: '12px', fontSize: '12px', color: '#475569' }}>Missing clinical fields: {(exp.missing_clinical_fields || []).join(', ') || 'None'}</p>
+        </section>
+
+        <section className="surface-card actions-card">
+          <div className="section-heading"><div><div className="eyebrow">CARE COORDINATION</div><h2>Assign &amp; Track Interventions ({interventions.length})</h2></div></div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+            <button className="secondary-button" disabled={busy} onClick={() => void assignStaff('Nurse 1')}>Assign Nurse 1</button>
+            <button className="secondary-button" disabled={busy} onClick={() => void assignStaff('Nurse 2')}>Assign Nurse 2</button>
+            <button className="primary-button" disabled={busy} onClick={() => void assignStaff('Pharmacist')}>Assign Pharmacist</button>
+          </div>
+          {interventions.length ? (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Staff</th><th>Intervention</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  {interventions.map((iv: any) => (
+                    <tr key={iv.intervention_id}>
+                      <td>{iv.assigned_staff}</td>
+                      <td>{iv.intervention_type}</td>
+                      <td><span className="status-pill">{iv.status}</span></td>
+                      <td>
+                        {iv.status !== 'completed' && (
+                          <button className="small-action" disabled={busy} onClick={async () => {
+                            await api(`/api/v1/competition/h3/interventions/${encodeURIComponent(iv.intervention_id)}`, {
+                              method: 'PATCH',
+                              body: JSON.stringify({ status: 'completed', attempt_count_delta: 1, outcome: 'Completed from 360° profile' }),
+                            })
+                            onToast('Intervention marked completed.')
+                            await load()
+                          }}>Complete</button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p style={{ fontSize: '13px', color: '#475569' }}>No H3 interventions recorded for this encounter yet.</p>}
+        </section>
+      </div>
+      {bookOpen && (
+        <BookAppointmentModal
+          patientId={encounterId}
+          sourceModule="patient_360"
+          api={api}
+          onClose={() => setBookOpen(false)}
+          onToast={onToast}
+        />
       )}
     </div>
   )

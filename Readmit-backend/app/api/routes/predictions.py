@@ -72,7 +72,8 @@ def predict(
         if (
             not resolved_patient_id
             and (
-                (payload.patient_name and payload.patient_name.strip())
+                probability > 0.60
+                or (payload.patient_name and payload.patient_name.strip())
                 or (payload.patient_photo and payload.patient_photo.strip())
                 or (payload.disease_type and payload.disease_type.strip())
             )
@@ -88,6 +89,8 @@ def predict(
             }
             if payload.patient_name and payload.patient_name.strip():
                 synthetic_doc["patient_name"] = payload.patient_name.strip()
+            elif probability > 0.60:
+                synthetic_doc["patient_name"] = f"High-Risk Patient ({round(probability * 100)}%)"
             if payload.patient_photo and payload.patient_photo.strip():
                 synthetic_doc["patient_photo"] = payload.patient_photo.strip()
             if payload.disease_type and payload.disease_type.strip():
@@ -102,6 +105,16 @@ def predict(
             patient_id=resolved_patient_id,
             visit_id=payload.visit_id,
         )
+        if resolved_patient_id:
+            try:
+                from app.repositories.patient_repository import get_patient_record
+                from app.services.competition_h3_service import sync_hospital_patient_to_h3_weekly
+
+                pt_doc = get_patient_record(resolved_patient_id)
+                if pt_doc is not None:
+                    sync_hospital_patient_to_h3_weekly(pt_doc, probability)
+            except Exception:
+                pass
     except Exception as exc:
         raise HTTPException(
             status_code=503,
