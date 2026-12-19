@@ -10,6 +10,7 @@ import { PatientMedicalReportsPage, StaffMedicalReportsSection } from './medical
 import { AiPrioritizationView } from './ai-prioritization-view'
 import { EmergencyQueueView } from './emergency-queue-view'
 import { PatientContactCard } from './patient-contact-card'
+import { HomeLandingPage } from './home-landing-page'
 import { RiskMeterBar } from './ui/risk-meter'
 
 type Role = 'admin' | 'clinician' | 'care_team' | 'nurse' | 'pharmacist' | 'patient'
@@ -57,7 +58,10 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   catch { throw new Error('The ReadmitAI service is unavailable. Check your connection and try again.') }
   if (response.status === 401) {
     if (path === '/api/auth/login') throw new Error('We couldn’t sign you in. Check your email and password.')
-    if (typeof window !== 'undefined' && window.location.pathname !== '/login') window.dispatchEvent(new Event('readmit:session-expired'))
+    const publicPaths = ['/', '/home', '/login', '/register']
+    if (typeof window !== 'undefined' && !publicPaths.includes(window.location.pathname)) {
+      window.dispatchEvent(new Event('readmit:session-expired'))
+    }
     throw new Error('Your session has expired. Please sign in again.')
   }
   if (response.status === 403) throw new Error('Your account does not have permission to perform this action.')
@@ -129,7 +133,8 @@ export default function ReadmitApp() {
   const router = useRouter()
   const isLogin = pathname === '/login'
   const isRegister = pathname === '/register'
-  const isAuthPage = isLogin || isRegister
+  const isHomeRoute = pathname === '/home'
+  const isAuthPage = isLogin || isRegister || isHomeRoute
   const { data: staff, isLoading: authLoading, error: authError } = useSWR<Staff>(isAuthPage ? null : '/api/auth/me', (url: string) => api<Staff>(url), { revalidateOnFocus: false, shouldRetryOnError: false })
   // Poll CareGap and emergency alerts every 15s and on window focus so the bell badge stays current
   const { data: notifications, mutate: mutateNotifs } = useSWR<any[]>(!isAuthPage && staff ? '/api/notifications?limit=25' : null, (url: string) => api<any[]>(url), { refreshInterval: 15000, revalidateOnFocus: true, shouldRetryOnError: false })
@@ -157,8 +162,10 @@ export default function ReadmitApp() {
   const role: Role = staff?.role === 'admin' || staff?.role === 'clinician' || staff?.role === 'care_team' || staff?.role === 'nurse' || staff?.role === 'pharmacist' || staff?.role === 'patient' ? staff.role : 'care_team'
   const apiError = authError instanceof Error ? authError.message : ''
   useEffect(() => { const handleSessionExpired = () => router.replace('/login?reason=session'); window.addEventListener('readmit:session-expired', handleSessionExpired); return () => window.removeEventListener('readmit:session-expired', handleSessionExpired) }, [router])
-  useEffect(() => { if (!authLoading && !staff && !isAuthPage) router.replace('/login') }, [authLoading, staff, isAuthPage, router])
-  useEffect(() => { if (staff && isAuthPage) router.replace(staff.role === 'patient' ? '/my-reports' : '/') }, [staff, isAuthPage, router])
+  const isProtectedRoute = !isAuthPage && pathname !== '/'
+  const isCredentialPage = isLogin || isRegister
+  useEffect(() => { if (!authLoading && !staff && isProtectedRoute) router.replace('/login') }, [authLoading, staff, isProtectedRoute, router])
+  useEffect(() => { if (staff && isCredentialPage) router.replace(staff.role === 'patient' ? '/my-reports' : '/') }, [staff, isCredentialPage, router])
   useEffect(() => { if (staff && staff.role === 'patient' && pathname === '/') router.replace('/my-reports') }, [staff, pathname, router])
 
   async function submitLogin(event: React.FormEvent<HTMLFormElement>) {
@@ -207,10 +214,12 @@ export default function ReadmitApp() {
     catch (error) { setRegError(error instanceof Error ? error.message : 'Unable to create account. Check your details and try again.') }
     finally { setRegBusy(false) }
   }
-  async function signOut() { try { await api('/api/auth/logout', { method: 'POST', body: JSON.stringify({}) }) } catch { /* Clear local view even if the session already ended. */ } await mutate('/api/auth/me', undefined, { revalidate: false }); router.replace('/login') }
+  async function signOut() { try { await api('/api/auth/logout', { method: 'POST', body: JSON.stringify({}) }) } catch { /* Clear local view even if the session already ended. */ } await mutate('/api/auth/me', undefined, { revalidate: false }); router.replace('/') }
 
+  if (isHomeRoute) return <HomeLandingPage />
   if (isLogin) return <LoginPage email={loginEmail} password={loginPassword} hospitalName={loginHospital} patientMode={patientLoginMode} patientId={patientLoginId} setEmail={setLoginEmail} setPassword={setLoginPassword} setHospitalName={setLoginHospital} setPatientMode={(v) => { setLoginError(''); setPatientLoginMode(v) }} setPatientId={setPatientLoginId} onSubmit={submitLogin} onPatientSubmit={submitPatientLogin} busy={loginBusy} error={loginError || (authError instanceof Error ? authError.message : '')} />
   if (isRegister) return <RegisterPage name={regName} email={regEmail} password={regPassword} role={regRole} hospitalName={regHospital} patientId={regPatientId} setName={setRegName} setEmail={setRegEmail} setPassword={setRegPassword} setRole={setRegRole} setHospitalName={setRegHospital} setPatientId={setRegPatientId} onSubmit={submitRegister} busy={regBusy} error={regError} />
+  if (!authLoading && !staff && pathname === '/') return <HomeLandingPage />
   if (authLoading || !staff) return <div className="loading-screen"><div className="loading-mark"><img src="/logo.png" alt="ReadmitAI logo" className="brand-logo-img" /></div><span>Preparing your workspace…</span></div>
   const staffEmail = staff.email || staff.email_normalized || ''
   const visibleItems = navItems.filter((item) => item.roles.includes(role))
@@ -315,7 +324,8 @@ function HelixAuthShell({ mode, children }: { mode: 'login' | 'register'; childr
 }
 
 function LoginPage({ email, password, hospitalName, patientMode, patientId, setEmail, setPassword, setHospitalName, setPatientMode, setPatientId, onSubmit, onPatientSubmit, busy, error }: { email: string; password: string; hospitalName: string; patientMode: boolean; patientId: string; setEmail: (v: string) => void; setPassword: (v: string) => void; setHospitalName: (v: string) => void; setPatientMode: (v: boolean) => void; setPatientId: (v: string) => void; onSubmit: (e: React.FormEvent<HTMLFormElement>) => void; onPatientSubmit: (e: React.FormEvent<HTMLFormElement>) => void; busy: boolean; error: string }) {
-  const expired = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('reason')
+  const [expired, setExpired] = useState(false)
+  useEffect(() => { setExpired(new URLSearchParams(window.location.search).has('reason')) }, [])
   return <HelixAuthShell mode="login">
     <div className="login-heading"><div className="login-welcome-icon">{patientMode ? <FileText /> : <Stethoscope />}</div><div className="eyebrow">{patientMode ? 'PATIENT PORTAL' : 'STAFF PORTAL'}</div><h2>{patientMode ? 'Patient Login' : 'Welcome back'}</h2><p>{patientMode ? 'Enter your Patient ID to view and download your medical reports.' : 'Sign in with your hospital/clinic name and official clinic email.'}</p></div>
     {expired && <div className="form-alert"><AlertCircle />Your session has expired. Please sign in again.</div>}
